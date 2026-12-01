@@ -36,7 +36,7 @@ services/
   order-service/     Pedidos, sessão dos operadores e entrega do painel Vue
   payment-service/   Pagamentos, tentativas e API interna de reconciliação
 contracts/           Contrato versionado de entrega
-docs/                Referência dos endpoints e capturas do painel
+docs/                Referência dos endpoints, diagramas do banco e capturas do painel
 fixtures/            Lote usado na demonstração
 docker/              Imagens e inicialização do MySQL
 scripts/             Aceite e teste de carga
@@ -254,6 +254,8 @@ A transição para entregue e a gravação no outbox usam a mesma transação. S
 ### 3. Como persistir os dados em um banco relacional?
 
 Cada serviço usa seu próprio banco MySQL/InnoDB. Os valores monetários são registrados em centavos inteiros.
+
+Os [diagramas entidade-relacionamento](docs/der.md) mostram as colunas, as chaves, a cardinalidade dos relacionamentos e os índices de cada microserviço.
 
 | Serviço | Tabelas e índices principais |
 | --- | --- |

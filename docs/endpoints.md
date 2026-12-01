@@ -1,5 +1,7 @@
 # Endpoints dos microserviços
 
+A estrutura dos dois bancos e seus relacionamentos está nos [diagramas entidade-relacionamento](der.md).
+
 | Serviço | Endereço no Docker Compose | Acesso |
 | --- | --- | --- |
 | Order Service | `http://127.0.0.1:8088` | Porta local do painel, API de operações e webhook. Use `APP_PORT` se tiver alterado a porta. |
