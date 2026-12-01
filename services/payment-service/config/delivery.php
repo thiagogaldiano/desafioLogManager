@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'operations_token' => env('OPS_INTERNAL_TOKEN'),
     'rabbitmq' => [
         'host' => env('RABBITMQ_HOST', '127.0.0.1'),
         'port' => (int) env('RABBITMQ_PORT', 5672),

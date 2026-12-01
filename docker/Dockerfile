@@ -22,3 +22,13 @@ FROM base AS gateway
 WORKDIR /simulator
 COPY docker/gateway/ .
 CMD ["php", "-S", "0.0.0.0:8080", "router.php"]
+
+FROM node:22-alpine AS dashboard-build
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+FROM app AS order-ui
+COPY --from=dashboard-build /frontend/dist/ /app/public/dashboard/

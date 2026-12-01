@@ -4,6 +4,7 @@ x-common-env: &common-env
   APP_ENV: ${APP_ENV:-local}
   APP_KEY: ${APP_KEY:-}
   DB_HOST: mysql
+  OPS_INTERNAL_TOKEN: ${OPS_INTERNAL_TOKEN:-}
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_USER: ${RABBITMQ_USER:-delivery}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-local-rabbit-password}
@@ -13,13 +14,15 @@ x-order: &order
   build:
     context: .
     dockerfile: docker/Dockerfile
-    target: app
+    target: order-ui
     args: {SERVICE: order-service}
   environment: &order-env
     <<: *common-env
     DB_DATABASE: order_service
     DB_USERNAME: order_service
     DB_PASSWORD: ${ORDER_DB_PASSWORD:-local-orders-password}
+    OPS_DEMO_USER: ${OPS_DEMO_USER:-false}
+    PAYMENT_OPERATIONS_URL: http://payment-api:8080
     MARKETPLACE_WEBHOOK_SECRET: ${MARKETPLACE_WEBHOOK_SECRET:-}
 
 x-payment: &payment
@@ -45,6 +48,12 @@ services:
     working_dir: /workspace
     volumes:
       - .:/workspace
+  frontend-tools:
+    profiles: [tools]
+    image: node:22-alpine
+    working_dir: /frontend
+    volumes:
+      - ./frontend:/frontend
   mysql:
     image: mysql:8.4
     environment:
@@ -93,6 +102,7 @@ services:
       - "127.0.0.1:${APP_PORT:-8088}:8080"
     depends_on:
       order-migrate: {condition: service_completed_successfully}
+      payment-api: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]
       interval: 5s
@@ -118,6 +128,16 @@ services:
       payment-migrate: {condition: service_completed_successfully}
       rabbitmq: {condition: service_healthy}
     restart: unless-stopped
+  payment-api:
+    <<: *payment
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8080", "--no-reload"]
+    depends_on:
+      payment-migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
   scheduler:
     <<: *payment
     command: ["php", "artisan", "schedule:work"]

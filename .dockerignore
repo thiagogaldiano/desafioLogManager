@@ -8,3 +8,5 @@
 **/vendor
 **/node_modules
 **/.phpunit.cache
+
+frontend/dist

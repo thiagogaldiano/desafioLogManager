@@ -1,9 +1,13 @@
 # Processador de entregas e pagamentos
 
-Desafio técnico com dois serviços Laravel 11 em PHP 8.3, MySQL/InnoDB e RabbitMQ. O Order Service registra e ordena as transições dos pedidos. O Payment Service cria uma obrigação por pedido entregue e registra cada tentativa de pagamento. A comissão em BRL é de 10%, arredondada ao centavo mais próximo.
+Desafio técnico com dois serviços Laravel 11 em PHP 8.3, um painel Vue 3, MySQL/InnoDB e RabbitMQ. O Order Service registra e ordena as transições dos pedidos. O Payment Service cria uma obrigação por pedido entregue e registra cada tentativa de pagamento. A comissão em BRL é de 10%, arredondada ao centavo mais próximo.
 
 ```mermaid
 flowchart LR
+    Painel[Painel Vue] --> Sessao[Login e API Laravel]
+    Sessao --> Orders
+    Sessao --> API[API interna do Payment Service]
+    API --> DB2
     Marketplace --> Webhook
     Fixture --> Importador
     Webhook --> Orders[Order Service]
@@ -18,20 +22,76 @@ flowchart LR
     RabbitMQ --> DLQ
 ```
 
-## Execução local
+## Estrutura
 
-Com Docker Engine e Docker Compose V2 disponíveis na distribuição, execute na raiz:
+```text
+frontend/
+  src/
+    domain/           Status, centavos e serialização de eventos
+    application/      Estado das consultas, filtros e detalhes
+    infrastructure/   Adaptador HTTP para as APIs Laravel
+    presentation/     Telas e componentes Vue
+  test/
+services/
+  order-service/     Pedidos, sessão dos operadores e entrega do painel Vue
+  payment-service/   Pagamentos, tentativas e API interna de reconciliação
+contracts/           Contrato versionado de entrega
+fixtures/            Lote usado na demonstração
+docker/              Imagens e inicialização do MySQL
+scripts/             Aceite e teste de carga
+compose.yaml
+README.md
+```
+
+O projeto usa DDD pragmático. Os serviços Laravel mantêm seus contextos de pedidos e pagamentos em bancos separados, com as regras de negócio no backend. O painel usa a sessão Laravel do Order Service. As consultas e ações de pagamento passam pela API interna do Payment Service, que permanece na rede do Compose. O adaptador HTTP esconde os detalhes do transporte. O registro de eventos reutiliza o processador de pedidos, e a reconciliação é o mesmo caso de uso na interface web e no Artisan.
+
+## Tutorial com Docker Compose
+
+Use Docker Engine e Docker Compose V2. Abra um terminal na raiz do repositório.
+
+### 1. Gerar o ambiente
 
 ```bash
-cp .env.example .env
-docker compose --profile demo up -d --build
+test -f .env || cp .env.example .env
+docker compose build order payment gateway
+docker compose run --rm --no-deps order php artisan key:generate --show
+openssl rand -hex 32
+```
+
+Copie a saída do Artisan para `APP_KEY` e a saída do OpenSSL para `OPS_INTERNAL_TOKEN` no `.env`. Para a demonstração, use `APP_ENV=local` e `OPS_DEMO_USER=true` antes de rodar as migrations. Preserve as chaves ao reiniciar. O Node é usado na construção dos arquivos Vue. O Laravel serve o painel.
+
+### 2. Subir os serviços
+
+```bash
+docker compose --profile demo up -d
+docker compose ps --all
+```
+
+As migrations concluem antes da subida das APIs e dos workers. `Exited (0)` em `order-migrate` ou `payment-migrate` indica que o comando terminou com sucesso.
+
+### 3. Entrar no painel
+
+Abra [http://127.0.0.1:8088/](http://127.0.0.1:8088/) no navegador. Se mudar `APP_PORT`, use a porta configurada.
+
+| Acesso de demonstração | Valor |
+| --- | --- |
+| Usuário | `operador` |
+| Senha | `RotaDemo#2026` |
+
+A migration `2026_11_26_000001_create_operator_sessions` cria a conta com senha em hash quando `APP_ENV=local` e `OPS_DEMO_USER=true` na primeira execução. As credenciais são públicas para facilitar o teste local. Se a migration já rodou sem a conta, ou se quiser redefinir a senha, execute `docker compose exec order php artisan ops:user operador` e informe a senha quando solicitado. O comando encerra as sessões anteriores desse operador. Use `OPS_DEMO_USER=false` para instalações fora da demonstração.
+
+### 4. Carregar pedidos de teste
+
+```bash
 docker compose exec order php artisan orders:process /fixtures/events.json
 docker compose exec order php artisan orders:report
 docker compose exec payment php artisan payments:metrics
 docker compose exec gateway php -r 'echo file_get_contents("http://127.0.0.1:8080/stats"), PHP_EOL;'
 ```
 
-A API escuta em `127.0.0.1:8088` por padrão. O Compose inicia as migrations antes dos workers e guarda MySQL e RabbitMQ em volumes persistentes. Os serviços de migration encerram com código `0` ao concluir. O simulador começa em `fail_first`. `docker compose --profile demo down` preserva os volumes.
+Na aba **Pedidos**, busque pelo ID ou pela loja, filtre por status e abra o histórico. **Registrar evento** aceita a criação de um pedido ou uma mudança de status e mostra o resultado do processador. Na aba **Pagamentos**, consulte o valor, as tentativas e a referência do provedor. O botão **Reconciliar** aparece em pagamentos ambíguos ou com falha definitiva. Uma tentativa adicional exige confirmação de ausência pelo provedor e suporte a idempotência.
+
+O simulador começa em `fail_first`. Aguarde o scheduler e use **Atualizar** para conferir os dois pagamentos da fixture. `docker compose --profile demo down` encerra os serviços e preserva os volumes.
 
 ## Validação do cenário
 
@@ -84,6 +144,7 @@ O webhook retorna resultados individuais e um resumo. Um evento único pode reto
 
 ```bash
 docker compose build order payment gateway
+docker compose run --rm --no-deps frontend-tools npm test
 for service in order payment; do
   docker compose run --rm --no-deps "$service" php artisan test --testsuite=Unit
   docker compose run --rm --no-deps "$service" vendor/bin/pint --test

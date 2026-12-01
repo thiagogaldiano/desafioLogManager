@@ -4,3 +4,6 @@
 /services/*/.phpunit.result.cache
 /services/*/.phpunit.cache/
 /.idea/
+
+/frontend/node_modules/
+/frontend/dist/

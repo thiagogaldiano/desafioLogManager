@@ -4,12 +4,8 @@ declare(strict_types=1);
 
 namespace App\Presentation\Console;
 
-use App\Application\Payment\DTOs\PaymentRequest;
-use App\Application\Payment\Ports\DriverPaymentGateway;
-use App\Domain\Payment\Enums\PaymentStatus;
-use App\Infrastructure\Persistence\SqlPaymentStore;
+use App\Application\Payment\UseCases\ReconcileObligation;
 use Illuminate\Console\Command;
-use Psr\Clock\ClockInterface;
 
 final class ReconcilePayment extends Command
 {
@@ -17,36 +13,15 @@ final class ReconcilePayment extends Command
 
     protected $description = 'Look up a payment at the provider and record the reconciliation decision';
 
-    public function handle(SqlPaymentStore $store, DriverPaymentGateway $gateway, ClockInterface $clock): int
+    public function handle(ReconcileObligation $useCase): int
     {
-        $payment = $store->find((string) $this->argument('orderId'));
-        if ($payment === null) {
-            $this->error('payment_not_found');
-
-            return self::FAILURE;
-        }
-        if ($payment->status === PaymentStatus::Paid) {
-            $this->line('paid');
-
-            return self::SUCCESS;
-        }
-        if (! $payment->canReconcile()) {
-            $this->error($payment->status->value);
-
-            return self::FAILURE;
-        }
-
-        $retry = (bool) $this->option('retry-if-absent');
-        $actor = (string) $this->option('actor');
-        if (trim($actor) === '' || mb_strlen($actor) > 128 || ($retry && ($actor === 'cli' || ! $gateway->supportsIdempotency()))) {
-            $this->error('retry_requires_named_actor_and_provider_idempotency');
-
-            return self::INVALID;
-        }
-        $result = $gateway->lookup(new PaymentRequest($payment->orderId, $payment->amountCents, $payment->idempotencyKey));
-        $decision = $store->reconcile($payment, $result, $actor, $retry, $clock->now());
+        $decision = $useCase->handle((string) $this->argument('orderId'), (string) $this->option('actor'), (bool) $this->option('retry-if-absent'));
         $this->line($decision);
 
-        return in_array($decision, ['paid', 'manual_retry_scheduled'], true) ? self::SUCCESS : self::FAILURE;
+        return match ($decision) {
+            'paid', 'manual_retry_scheduled' => self::SUCCESS,
+            'retry_requires_named_actor_and_provider_idempotency' => self::INVALID,
+            default => self::FAILURE,
+        };
     }
 }

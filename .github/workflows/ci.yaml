@@ -11,6 +11,8 @@ jobs:
         run: cp .env.example .env
       - name: Build containers
         run: docker compose build order payment gateway
+      - name: Frontend unit tests
+        run: docker compose run --rm --no-deps frontend-tools npm test
       - name: Style, static analysis and unit tests
         run: |
           for service in order payment; do

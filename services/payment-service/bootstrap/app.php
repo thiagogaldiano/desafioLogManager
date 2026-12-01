@@ -9,9 +9,12 @@ use App\Presentation\Console\ReconcilePayment;
 use App\Presentation\Console\RunPayments;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
-    ->withRouting(health: '/up')
+    ->withRouting(health: '/up', then: static function (): void {
+        Route::group([], __DIR__.'/../routes/operations.php');
+    })
     ->withMiddleware()
     ->withExceptions()
     ->withCommands([ConsumePayments::class, ReconcilePayment::class, RunPayments::class, PaymentMetrics::class, DeadLetter::class])

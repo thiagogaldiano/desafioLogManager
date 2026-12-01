@@ -7,6 +7,7 @@ namespace App\Infrastructure;
 use App\Application\Payment\Ports\DeliveryInbox;
 use App\Application\Payment\Ports\DriverPaymentGateway;
 use App\Application\Payment\Ports\PaymentStore;
+use App\Application\Payment\Ports\ReconciliationStore;
 use App\Domain\Payment\Policies\RetryPolicy;
 use App\Infrastructure\Gateways\HttpPaymentGateway;
 use App\Infrastructure\Persistence\SqlPaymentStore;
@@ -21,6 +22,7 @@ final class ServiceProvider extends BaseProvider
         $this->app->bind(Connection::class, static fn ($app) => $app['db']->connection());
         $this->app->bind(ClockInterface::class, SystemClock::class);
         $this->app->bind(PaymentStore::class, SqlPaymentStore::class);
+        $this->app->bind(ReconciliationStore::class, SqlPaymentStore::class);
         $this->app->bind(DeliveryInbox::class, SqlPaymentStore::class);
         $this->app->bind(RetryPolicy::class, static fn () => new RetryPolicy(random_int(...)));
         $this->app->bind(DriverPaymentGateway::class, static fn () => new HttpPaymentGateway(

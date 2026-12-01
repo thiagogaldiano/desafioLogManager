@@ -9,6 +9,7 @@ use App\Application\Payment\DTOs\PaymentClaim;
 use App\Application\Payment\DTOs\PaymentRequest;
 use App\Application\Payment\Ports\DeliveryInbox;
 use App\Application\Payment\Ports\PaymentStore;
+use App\Application\Payment\Ports\ReconciliationStore;
 use App\Domain\Payment\Entities\DriverPayment;
 use App\Domain\Payment\Enums\GatewayOutcome;
 use App\Domain\Payment\Enums\PaymentStatus;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
-final readonly class SqlPaymentStore implements DeliveryInbox, PaymentStore
+final readonly class SqlPaymentStore implements DeliveryInbox, PaymentStore, ReconciliationStore
 {
     public function __construct(private Connection $db) {}
 
