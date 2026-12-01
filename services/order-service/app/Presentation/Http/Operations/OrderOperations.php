@@ -26,17 +26,19 @@ final readonly class OrderOperations
             'status' => ['nullable', Rule::enum(OrderStatus::class)],
             'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
         ]);
-        $query = $this->db->table('orders')->select(['order_id', 'store', 'value_cents', 'status', 'updated_at']);
+        $query = $this->db->table('orders')->join('stores', 'stores.id', '=', 'orders.store_id')
+            ->select(['orders.order_id', 'orders.store_id', 'stores.name as store', 'orders.value_cents', 'orders.status', 'orders.updated_at']);
         if (isset($filters['q'])) {
             $query->where(static fn ($builder) => $builder->whereRaw('LOCATE(?, order_id) > 0', [$filters['q']])
-                ->orWhereRaw('LOCATE(?, store) > 0', [$filters['q']]));
+                ->orWhereRaw('LOCATE(?, stores.name) > 0', [$filters['q']]));
         }
         if (isset($filters['status'])) {
             $query->where('status', $filters['status']);
         }
-        $page = $query->orderByDesc('updated_at')->orderBy('order_id')->paginate(12);
+        $page = $query->orderByDesc('orders.updated_at')->orderBy('order_id')->paginate(12);
         $page->through(static function (stdClass $row): stdClass {
             $row->value_cents = (string) $row->value_cents;
+            $row->store_id = (string) $row->store_id;
 
             return $row;
         });
@@ -49,11 +51,13 @@ final readonly class OrderOperations
 
     public function show(string $orderId): JsonResponse
     {
-        $order = $this->db->table('orders')->where('order_id', $orderId)->first();
+        $order = $this->db->table('orders')->join('stores', 'stores.id', '=', 'orders.store_id')
+            ->select('orders.*', 'stores.name as store')->where('orders.order_id', $orderId)->first();
         if ($order === null) {
             return response()->json(['message' => 'Pedido não encontrado.'], 404);
         }
         $order->value_cents = (string) $order->value_cents;
+        $order->store_id = (string) $order->store_id;
         $events = $this->db->table('inbound_events')->where('order_id', $orderId);
         $history = (clone $events)->select('event_id', 'type', 'status', 'reason', 'occurred_at')
             ->latest('received_at')->orderByDesc('event_id')->limit(50)->get();

@@ -33,6 +33,8 @@ export function createOperationsApi(onSessionExpired) {
     login: credentials => request('/login', { body: JSON.stringify(credentials) }),
     logout: () => request('/logout', { body: '{}' }),
     list: query,
+    listStores: () => request('/stores'),
+    createStore: name => request('/stores', { body: JSON.stringify({ name }) }),
     detail: (resource, orderId, signal) => request('/' + resource + '/' + encodeURIComponent(orderId), { signal }),
     createOrder: (data, actionKey) => request('/orders', { body: JSON.stringify(data), actionKey }),
     changeOrderStatus: (orderId, status, actionKey) => request('/orders/' + encodeURIComponent(orderId) + '/status', {

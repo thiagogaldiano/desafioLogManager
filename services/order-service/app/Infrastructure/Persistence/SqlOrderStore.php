@@ -19,7 +19,7 @@ use RuntimeException;
 
 final readonly class SqlOrderStore implements OrderStore
 {
-    public function __construct(private Connection $db) {}
+    public function __construct(private Connection $db, private StoreCatalog $stores) {}
 
     public function transact(Closure $work): mixed
     {
@@ -55,7 +55,8 @@ final readonly class SqlOrderStore implements OrderStore
 
     public function order(OrderId $id): ?Order
     {
-        $row = $this->orderRecord()->newQuery()->find($id->value);
+        $row = $this->orderRecord()->newQuery()->join('stores', 'stores.id', '=', 'orders.store_id')
+            ->select('orders.*', 'stores.name as store')->find($id->value);
 
         return $row === null ? null : new Order(
             OrderStatus::from($row->status),
@@ -68,7 +69,9 @@ final readonly class SqlOrderStore implements OrderStore
     public function createOrder(InboundEvent $event): void
     {
         $this->orderRecord()->forceFill([
-            'order_id' => $event->orderId->value, 'store' => $event->store, 'value_cents' => $event->valueCents,
+            'order_id' => $event->orderId->value,
+            'store_id' => $this->stores->resolve($event->store ?? throw new \LogicException('Created order requires a store')),
+            'value_cents' => $event->valueCents,
             'status' => OrderStatus::Created->value, 'created_occurred_at' => self::sqlTime($event->occurredAt),
             'last_occurred_at' => self::sqlTime($event->occurredAt), 'version' => 1, 'updated_at' => now(),
         ])->save();

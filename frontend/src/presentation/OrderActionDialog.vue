@@ -8,23 +8,42 @@ const props = defineProps({
   order: Object,
   createOrder: { type: Function, required: true },
   changeOrderStatus: { type: Function, required: true },
+  listStores: { type: Function, required: true },
 })
-const emit = defineEmits(['close', 'saved'])
+const emit = defineEmits(['close', 'saved', 'manage-stores'])
 const dialog = ref(null)
 const editing = computed(() => Boolean(props.order))
 const title = computed(() => editing.value ? 'Alterar status' : 'Criar pedido')
 const nextStatuses = computed(() => availableOrderStatuses(props.order?.status))
 const form = ref({
   type: props.order ? '' : 'created',
-  store: '',
+  storeId: '',
   value: '',
 })
 const feedback = ref('')
 const submitted = ref(false)
 const completedAction = ref(null)
 const busy = ref(false)
+const stores = ref([])
+const loadingStores = ref(false)
+const storesError = ref('')
 let lastAttempt
-onMounted(() => dialog.value.showModal())
+onMounted(() => {
+  dialog.value.showModal()
+  if (!editing.value) loadStores()
+})
+
+async function loadStores() {
+  loadingStores.value = true
+  storesError.value = ''
+  try {
+    stores.value = (await props.listStores()).items
+  } catch (error) {
+    storesError.value = error.message
+  } finally {
+    loadingStores.value = false
+  }
+}
 
 async function save() {
   if (busy.value || submitted.value) return
@@ -33,11 +52,13 @@ async function save() {
     return
   }
 
+  if (!editing.value && !form.value.storeId) return
+
   busy.value = true
   feedback.value = ''
   try {
     const data = editing.value ? { status: form.value.type } : {
-      store: form.value.store.trim(),
+      store_id: form.value.storeId,
       value: normalizeOrderValue(form.value.value),
     }
     const snapshot = JSON.stringify(data)
@@ -88,9 +109,23 @@ async function save() {
           </div>
         </template>
         <template v-else>
-          <label>Loja<input v-model="form.store" required maxlength="255" placeholder="Nome da loja" :readonly="submitted || busy" /></label>
+          <div class="status-field wide">
+            <label for="order-store">Loja</label>
+            <select id="order-store" v-model="form.storeId" required :disabled="submitted || busy || loadingStores || !stores.length">
+              <option value="" disabled>{{ loadingStores ? 'Carregando lojas…' : 'Selecione uma loja' }}</option>
+              <option v-for="store in stores" :key="store.id" :value="store.id">{{ store.name }}</option>
+            </select>
+          </div>
           <label>Valor do pedido (R$)<input v-model="form.value" required inputmode="decimal" placeholder="0,00" :readonly="submitted || busy" /></label>
         </template>
+      </div>
+      <div v-if="!editing && storesError" class="store-retry">
+        <p class="notice danger" role="alert">{{ storesError }}</p>
+        <button class="secondary store-retry" type="button" @click="loadStores">Tentar novamente</button>
+      </div>
+      <div v-else-if="!editing && !loadingStores && !stores.length" class="store-retry">
+        <p class="notice">Cadastre uma loja antes de criar o pedido.</p>
+        <button class="secondary store-retry" type="button" @click="emit('manage-stores')">Ir para lojas</button>
       </div>
       <p v-if="feedback" role="status" class="notice" :class="completedAction ? 'success' : submitted ? '' : 'danger'">{{ feedback }}</p>
       <div v-if="completedAction" class="form-context action-result">
@@ -99,7 +134,7 @@ async function save() {
       </div>
       <div class="dialog-actions">
         <button class="secondary" type="button" @click="dialog.close()">{{ submitted ? 'Fechar' : 'Cancelar' }}</button>
-        <button v-if="!submitted" class="primary" type="submit" :disabled="busy">{{ busy ? 'Salvando…' : editing ? 'Salvar status' : title }}</button>
+        <button v-if="!submitted" class="primary" type="submit" :disabled="busy || (!editing && !form.storeId)">{{ busy ? 'Salvando…' : editing ? 'Salvar status' : title }}</button>
       </div>
     </form>
   </dialog>

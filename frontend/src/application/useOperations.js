@@ -12,7 +12,7 @@ export function useOperations(api, user) {
 
   async function refresh() {
     activeList?.abort()
-    if (!user.value) {
+    if (!user.value || resource.value === 'stores') {
       loading.value = false
       return
     }

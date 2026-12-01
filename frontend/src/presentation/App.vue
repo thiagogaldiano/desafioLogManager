@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { Route, Package, CreditCard, Search, RotateCcw, Plus, LogOut, Truck, CircleCheck, Ban, Clock3, CircleAlert, Layers3, ChevronLeft, ChevronRight, Wallet, UserRound } from '@lucide/vue'
+import { Route, Package, CreditCard, Search, RotateCcw, Plus, LogOut, Truck, CircleCheck, Ban, Clock3, CircleAlert, Layers3, ChevronLeft, ChevronRight, Wallet, UserRound, Store } from '@lucide/vue'
 import { useOperations } from '../application/useOperations.js'
 import { eventResults, formatDate, formatMoney, orderStatuses, paymentStatuses } from '../domain/operations.js'
 import { createOperationsApi } from '../infrastructure/operationsApi.js'
@@ -8,6 +8,7 @@ import DetailDrawer from './DetailDrawer.vue'
 import OrderActionDialog from './OrderActionDialog.vue'
 import LoginView from './LoginView.vue'
 import StatusBadge from './StatusBadge.vue'
+import StoresView from './StoresView.vue'
 
 const user = ref(null)
 const initializing = ref(true)
@@ -21,6 +22,8 @@ const reconciling = ref(false)
 const api = createOperationsApi(() => loadSession())
 const { resource, filters, records, detail, loading, error, refresh, openDetail, closeDetail, changeResource } = useOperations(api, user)
 const orders = computed(() => resource.value === 'orders')
+const stores = computed(() => resource.value === 'stores')
+const resourceTitle = computed(() => ({ orders: 'Pedidos', payments: 'Pagamentos', stores: 'Lojas' })[resource.value])
 const statuses = computed(() => orders.value ? orderStatuses : paymentStatuses)
 
 const reconcileResults = {
@@ -85,6 +88,7 @@ async function logout() {
 }
 
 function selectResource(next) {
+  orderAction.value = null
   if (next !== resource.value) search.value = ''
   changeResource(next)
 }
@@ -145,7 +149,8 @@ onMounted(loadSession)
       <p class="navigation-label">OPERAÇÃO</p>
       <nav class="navigation" aria-label="Operações">
         <button type="button" :aria-current="orders ? 'page' : undefined" :class="{ active: orders }" @click="selectResource('orders')"><Package :size="19" /> Pedidos</button>
-        <button type="button" :aria-current="!orders ? 'page' : undefined" :class="{ active: !orders }" @click="selectResource('payments')"><CreditCard :size="19" /> Pagamentos</button>
+        <button type="button" :aria-current="resource === 'payments' ? 'page' : undefined" :class="{ active: resource === 'payments' }" @click="selectResource('payments')"><CreditCard :size="19" /> Pagamentos</button>
+        <button type="button" :aria-current="stores ? 'page' : undefined" :class="{ active: stores }" @click="selectResource('stores')"><Store :size="19" /> Lojas</button>
       </nav>
       <footer class="sidebar-footer">
         <span class="avatar"><UserRound :size="18" /></span><span class="identity">{{ user.username }}<small>Operador</small></span>
@@ -153,8 +158,9 @@ onMounted(loadSession)
       </footer>
     </aside>
     <main class="workspace">
-      <header class="workspace-header"><span>Operações <span class="divider">/</span> <strong>{{ orders ? 'Pedidos' : 'Pagamentos' }}</strong></span><button class="text-button" type="button" :disabled="loading" @click="refresh"><RotateCcw :size="16" /> Atualizar</button></header>
-      <div class="workspace-content">
+      <header class="workspace-header"><span>Operações <span class="divider">/</span> <strong>{{ resourceTitle }}</strong></span><button v-if="!stores" class="text-button" type="button" :disabled="loading" @click="refresh"><RotateCcw :size="16" /> Atualizar</button></header>
+      <StoresView v-if="stores" :api="api" />
+      <div v-else class="workspace-content">
         <section class="page-intro">
           <div><h1>{{ orders ? 'Pedidos' : 'Pagamentos' }}</h1><p>{{ orders ? 'Acompanhe as entregas e o histórico de cada pedido.' : 'Consulte comissões, tentativas e reconciliações.' }}</p></div>
           <button v-if="orders" class="primary" type="button" @click="orderAction = {}"><Plus :size="19" /> Criar pedido</button>
@@ -200,6 +206,6 @@ onMounted(loadSession)
       </div>
     </main>
     <DetailDrawer v-if="detail" :key="detail.resource + detail.orderId" :detail="detail" :busy="reconciling" :feedback="reconciliationMessage" @close="closeDetail" @change-status="order => orderAction = { order }" @payment="showPayment" @reconcile="reconcile" />
-    <OrderActionDialog v-if="orderAction" :order="orderAction.order" :create-order="api.createOrder" :change-order-status="api.changeOrderStatus" @close="orderAction = null" @saved="refreshAfterOrderChange" />
+    <OrderActionDialog v-if="orderAction" :order="orderAction.order" :create-order="api.createOrder" :change-order-status="api.changeOrderStatus" :list-stores="api.listStores" @close="orderAction = null" @saved="refreshAfterOrderChange" @manage-stores="selectResource('stores')" />
   </div>
 </template>

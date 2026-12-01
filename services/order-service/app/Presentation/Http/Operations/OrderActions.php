@@ -10,6 +10,7 @@ use App\Domain\Order\Enums\OrderStatus;
 use App\Domain\Order\ValueObjects\Money;
 use App\Domain\Order\ValueObjects\OrderId;
 use App\Infrastructure\Operations\OrderActionRecords;
+use App\Infrastructure\Persistence\StoreCatalog;
 use App\Presentation\Input\EventInput;
 use App\Presentation\Input\JsonNumber;
 use Closure;
@@ -27,13 +28,14 @@ final readonly class OrderActions
     public function __construct(
         private OrderActionRecords $records,
         private OrderStore $orders,
+        private StoreCatalog $stores,
         private ProcessInboundEvent $process,
     ) {}
 
     public function create(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'store' => ['required', 'string', 'max:255'],
+            'store_id' => ['required', 'integer', 'min:1'],
             'value' => ['required', 'string', 'max:21'],
             'order_id' => ['prohibited'],
             'occurred_at' => ['prohibited'],
@@ -45,10 +47,16 @@ final readonly class OrderActions
             throw ValidationException::withMessages(['value' => 'Informe um valor em reais válido com até duas casas decimais.']);
         }
 
-        return $this->run($request, ['create', $data['store'], $cents], fn (): array => $this->apply(
+        $storeId = (int) $data['store_id'];
+        $store = $this->stores->name($storeId);
+        if ($store === null) {
+            throw ValidationException::withMessages(['store_id' => 'Selecione uma loja cadastrada.']);
+        }
+
+        return $this->run($request, ['create', $storeId, $cents], fn (): array => $this->apply(
             (string) Str::uuid(),
             OrderStatus::Created,
-            (object) ['store' => $data['store'], 'value' => new JsonNumber($data['value'])],
+            (object) ['store' => $store, 'value' => new JsonNumber($data['value'])],
         ), 201);
     }
 
@@ -56,6 +64,8 @@ final readonly class OrderActions
     {
         $data = $request->validate([
             'status' => ['required', Rule::enum(OrderStatus::class)->except(OrderStatus::Created)],
+            'store_id' => ['prohibited'],
+            'store' => ['prohibited'],
             'occurred_at' => ['prohibited'],
         ]);
         $target = OrderStatus::from($data['status']);

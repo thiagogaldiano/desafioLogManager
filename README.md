@@ -90,7 +90,9 @@ docker compose exec payment php artisan payments:metrics
 docker compose exec gateway php -r 'echo file_get_contents("http://127.0.0.1:8080/stats"), PHP_EOL;'
 ```
 
-Na aba **Pedidos**, use **Criar pedido** e informe a loja e o valor. O Laravel gera o UUID e registra a data e a hora da criação. Nos detalhes de um pedido em andamento, use **Alterar status** para escolher um avanço ou cancelar o pedido. O servidor registra o horário da mudança e o painel exibe esse horário no histórico. Na aba **Pagamentos**, consulte o valor, as tentativas e a referência do provedor. O botão **Reconciliar** aparece em pagamentos ambíguos ou com falha definitiva. Uma tentativa adicional exige confirmação de ausência pelo provedor e suporte a idempotência.
+Use **Lojas → Cadastrar loja** para adicionar uma loja ao catálogo. Na aba **Pedidos**, use **Criar pedido**, selecione uma loja cadastrada e informe o valor. O Laravel gera o UUID e registra o horário da criação. Nos detalhes, a loja vinculada aparece para consulta. Em um pedido em andamento, **Alterar status** registra o avanço ou cancelamento e o horário aparece no histórico.
+
+Na aba **Pagamentos**, consulte o valor, as tentativas e a referência do provedor. O botão **Reconciliar** aparece em pagamentos ambíguos ou com falha definitiva. Uma tentativa adicional exige confirmação de ausência pelo provedor e suporte a idempotência.
 
 O simulador começa em `fail_first`. Aguarde o scheduler e use **Atualizar** para conferir os dois pagamentos da fixture. `docker compose --profile demo down` encerra os serviços e preserva os volumes.
 
@@ -102,17 +104,25 @@ Capturas feitas no Chromium com o painel em execução no Docker Compose. As tel
 
 ![Tela de login do painel Rota com campos de usuário e senha](docs/screenshots/01-login.png)
 
+### Lojas
+
+![Catálogo de lojas com busca por nome e ação Cadastrar loja](docs/screenshots/09-lojas.png)
+
+### Cadastro de loja
+
+![Formulário de cadastro com o nome da loja](docs/screenshots/10-cadastrar-loja.png)
+
 ### Pedidos
 
 ![Lista de pedidos do ambiente de demonstração com o botão Criar pedido](docs/screenshots/02-pedidos.png)
 
 ### Detalhes do pedido
 
-![Detalhes do pedido com UUID, data de criação, status atual e histórico de status](docs/screenshots/03-detalhe-pedido.png)
+![Detalhes do pedido com a loja vinculada, UUID, data de criação e histórico de status](docs/screenshots/03-detalhe-pedido.png)
 
 ### Criar pedido
 
-![Formulário Criar pedido com os campos de loja e valor](docs/screenshots/04-criar-pedido.png)
+![Formulário Criar pedido com seletor de loja cadastrada e campo de valor](docs/screenshots/04-criar-pedido.png)
 
 ### Alterar status
 
@@ -247,8 +257,10 @@ Cada serviço usa seu próprio banco MySQL/InnoDB. Os valores monetários são r
 
 | Serviço | Tabelas e índices principais |
 | --- | --- |
-| Pedidos | `order_keys` e `orders` têm chave por `order_id`. `inbound_events` tem `event_id` único e índice `(order_id, status, occurred_at, event_id)` para recuperar pendências. `event_receipts` tem índice `(event_id, received_at)` para auditar cada chegada. O `outbox` tem `message_id` único, restrição única por `(order_id, type)` e índice `(published_at, available_at)` para o relay. |
+| Pedidos | `stores` tem chave `id` e nome único. Cada `orders.store_id` é obrigatório e referencia `stores.id`. `order_keys` e `orders` têm chave por `order_id`. `inbound_events` tem `event_id` único e índice `(order_id, status, occurred_at, event_id)` para recuperar pendências. `event_receipts` tem índice `(event_id, received_at)` para auditar cada chegada. O `outbox` tem `message_id` único, restrição única por `(order_id, type)` e índice `(published_at, available_at)` para o relay. |
 | Pagamentos | A `inbox` tem `message_id` único. `payments` tem `order_id` e `idempotency_key` únicos, além dos índices `(status, next_attempt_at)` e `(status, lease_until)` para localizar retries e leases vencidos. `payment_attempts` tem `(payment_id, attempt_number)` único. `payment_reconciliations` guarda o resultado e o operador de cada verificação registrada. |
+
+A migration popula o catálogo com as lojas dos pedidos já existentes. Em novas criações pelo webhook ou importador, o nome informado pelo marketplace é associado a uma loja do catálogo, criada quando necessário. O painel usa o ID de uma loja cadastrada.
 
 ### 4. Como investigar um pagamento que o motorista diz não ter recebido?
 

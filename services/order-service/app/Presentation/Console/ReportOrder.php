@@ -17,7 +17,8 @@ final class ReportOrder extends Command
     {
         $id = $this->argument('orderId');
         $limit = max(1, min(1000, (int) $this->option('limit')));
-        $orders = $db->table('orders');
+        $orders = $db->table('orders')->join('stores', 'stores.id', '=', 'orders.store_id')
+            ->select('orders.*', 'stores.name as store');
         $events = $db->table('inbound_events')->select(['event_id', 'order_id', 'type', 'occurred_at', 'status', 'reason', 'attempts', 'processed_at']);
         $outbox = $db->table('outbox')->select(['order_id', 'message_id', 'type', 'attempts', 'published_at']);
         $receipts = $db->table('event_receipts');

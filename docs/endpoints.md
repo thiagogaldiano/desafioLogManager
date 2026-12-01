@@ -61,17 +61,28 @@ As rotas abaixo usam a sessão Laravel por cookie. Envie `X-CSRF-TOKEN` em opera
 
 Rotas protegidas retornam HTTP 401 sem sessão quando a requisição pede JSON. Um POST com token CSRF ausente ou inválido retorna HTTP 419.
 
+### Operações de lojas
+
+| Método e caminho | Entrada | Resposta |
+| --- | --- | --- |
+| `GET /api/operations/stores` | — | HTTP 200 com `items` ordenados por nome. Cada item tem `id`, `name` e `created_at`. |
+| `POST /api/operations/stores` | `{"name":"Loja Norte"}` | HTTP 201 com `id` e `name`, 409 se o nome já existir ou 422 para nome inválido. |
+
+O identificador da loja é retornado como string. Use esse valor em `store_id` ao criar um pedido pelo painel.
+
 ### Operações de pedidos
 
 | Método e caminho | Entrada | Resposta |
 | --- | --- | --- |
 | `GET /api/operations/orders` | `q` para buscar por ID ou loja, `status` e `page` opcionais | HTTP 200 com `items`, `page`, `lastPage`, `total` e `counts`. |
-| `POST /api/operations/orders` | `{"store":"Loja API","value":"120.00"}` | HTTP 201 com o UUID e a data de criação gerados no servidor. |
-| `GET /api/operations/orders/{orderId}` | ID do pedido | HTTP 200 com `order`, os últimos 50 eventos em `history` e até 25 reenvios ou conflitos em `receipts`. HTTP 404 se não existir. |
+| `POST /api/operations/orders` | `{"store_id":"1","value":"120.00"}` | HTTP 201 com o UUID e a data de criação gerados no servidor. HTTP 422 se a loja não estiver cadastrada. |
+| `GET /api/operations/orders/{orderId}` | ID do pedido | HTTP 200 com `order` incluindo `store_id` e `store` (nome), os últimos 50 eventos em `history` e até 25 reenvios ou conflitos em `receipts`. HTTP 404 se não existir. |
 | `POST /api/operations/orders/{orderId}/status` | `{"status":"ready_to_ship"}` | HTTP 200 com o resultado e a data e hora registradas no servidor. HTTP 404 se o pedido não existir. |
 | `POST /api/operations/orders/events` | Um objeto de evento completo no formato do webhook | HTTP 200 com `results` e `summary`, inclusive para um evento rejeitado pelas regras de negócio. HTTP 400 para JSON malformado, 422 se a entrada não for um objeto, ou 503 em falha de processamento. |
 
 As ações **Criar pedido** e **Alterar status** enviam `Idempotency-Key` com um UUID por ação. Repita a mesma chave e os mesmos dados se precisar reenviar a solicitação. O serviço devolve o resultado original, incluindo `order_id`, `occurred_at` em UTC, `status` de processamento e `reason`. Reutilizar a chave para dados diferentes retorna HTTP 409. Um UUID inválido, um status inválido ou uma tentativa de enviar `occurred_at` retorna HTTP 422. Na criação, o valor em reais é enviado como string decimal e o `order_id` é reservado ao servidor.
+
+O vínculo é definido na criação. Tentar enviar `store_id` ou `store` na alteração de status retorna HTTP 422. Na ingestão pelo webhook ou importador, `payload.store` identifica a loja por nome e pode cadastrar uma nova loja automaticamente.
 
 Os estados dos pedidos aceitos no filtro são `created`, `ready_to_ship`, `shipped`, `delivered` e `cancelled`. As listas retornam 12 itens por página. `total` respeita os filtros. `counts` agrega todos os registros por estado.
 

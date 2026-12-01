@@ -113,6 +113,8 @@ tbody tr:hover { background: #fafcff; }
 .notice { border: 1px solid #d6e6f1; background: #f0f6fb; border-radius: 8px; padding: .66rem .72rem; color: #284969; line-height: 1.4; }
 .notice.danger { background: #fff2f3; color: #912e3c; border-color: #edd0d6; }
 .notice.success { background: #e7f7ef; color: #125d44; border-color: #c5e8d8; }
+.store-notice { margin-bottom: 1rem; }
+.store-retry { margin-top: .65rem; }
 .table-notice { margin: 0 1rem 1rem; }
 .startup { min-height: 100vh; display: grid; place-content: center; gap: 1rem; padding: 1.2rem; }
 .login-layout { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
