@@ -1,0 +1,10 @@
+.git
+.idea
+.agents
+.codex
+.aws
+.env
+**/.env
+**/vendor
+**/node_modules
+**/.phpunit.cache

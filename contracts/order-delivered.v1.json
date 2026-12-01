@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderDelivered.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["message_id", "type", "order_id", "amount_cents", "currency", "occurred_at", "correlation_id"],
+  "properties": {
+    "message_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"},
+    "type": {"const": "OrderDelivered.v1"},
+    "order_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"},
+    "amount_cents": {"type": "integer", "minimum": 0, "maximum": 922337203685477580},
+    "currency": {"const": "BRL"},
+    "occurred_at": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "correlation_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"}
+  }
+}

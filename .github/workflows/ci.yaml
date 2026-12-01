@@ -1,0 +1,34 @@
+name: Checks
+
+on: [push, pull_request]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure local environment
+        run: cp .env.example .env
+      - name: Build containers
+        run: docker compose build order payment gateway
+      - name: Style, static analysis and unit tests
+        run: |
+          for service in order payment; do
+            docker compose run --rm --no-deps "$service" vendor/bin/pint --test
+            docker compose run --rm --no-deps "$service" vendor/bin/phpstan analyse --memory-limit=512M
+            docker compose run --rm --no-deps "$service" php artisan test --testsuite=Unit
+          done
+      - name: Full fixture and restart test
+        env:
+          COMPOSE_PROJECT_NAME: delivery-acceptance
+        run: ./scripts/acceptance.sh
+      - name: MySQL and RabbitMQ integration tests
+        env:
+          COMPOSE_PROJECT_NAME: delivery-integration
+          FAKE_GATEWAY_MODE: lose_first
+        run: |
+          docker compose up -d --wait --wait-timeout 120 mysql rabbitmq gateway
+          docker compose run --rm --no-deps order php artisan migrate --force
+          docker compose run --rm --no-deps payment php artisan migrate --force
+          docker compose run --rm --no-deps -e RUN_INTEGRATION=1 order php artisan test
+          docker compose run --rm --no-deps -e RUN_INTEGRATION=1 -e EXPECT_LOST_RESPONSE=1 payment php artisan test

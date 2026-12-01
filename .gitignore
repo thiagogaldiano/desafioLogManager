@@ -1,0 +1,6 @@
+/.env
+/services/*/.env
+/services/*/vendor/
+/services/*/.phpunit.result.cache
+/services/*/.phpunit.cache/
+/.idea/
