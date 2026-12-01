@@ -69,6 +69,8 @@ Rotas protegidas retornam HTTP 401 sem sessão quando a requisição pede JSON. 
 | `GET /api/operations/orders/{orderId}` | ID do pedido | HTTP 200 com `order`, os últimos 50 eventos em `history` e até 25 reenvios ou conflitos em `receipts`. HTTP 404 se não existir. |
 | `POST /api/operations/orders/events` | Um objeto de evento no mesmo formato do webhook | HTTP 200 com `results` e `summary`, inclusive para um evento rejeitado pelas regras de negócio. HTTP 400 para JSON malformado, 422 se a entrada não for um objeto, ou 503 em falha de processamento. |
 
+O painel usa essa rota em **Criar pedido**, com `type: created`, e em **Alterar status**, com o novo status em `type`.
+
 Os estados dos pedidos aceitos no filtro são `created`, `ready_to_ship`, `shipped`, `delivered` e `cancelled`. As listas retornam 12 itens por página. `total` respeita os filtros. `counts` agrega todos os registros por estado.
 
 ### Operações de pagamentos pelo painel

@@ -44,7 +44,7 @@ compose.yaml
 README.md
 ```
 
-O projeto usa DDD pragmático. Os serviços Laravel mantêm seus contextos de pedidos e pagamentos em bancos separados, com as regras de negócio no backend. O painel usa a sessão Laravel do Order Service. As consultas e ações de pagamento passam pela API interna do Payment Service, que permanece na rede do Compose. O adaptador HTTP esconde os detalhes do transporte. O registro de eventos reutiliza o processador de pedidos, e a reconciliação é o mesmo caso de uso na interface web e no Artisan.
+O projeto usa DDD pragmático. Os serviços Laravel mantêm seus contextos de pedidos e pagamentos em bancos separados, com as regras de negócio no backend. O painel usa a sessão Laravel do Order Service. As consultas e ações de pagamento passam pela API interna do Payment Service, que permanece na rede do Compose. O adaptador HTTP esconde os detalhes do transporte. A criação de pedidos e as mudanças de status reutilizam o processador de pedidos. A reconciliação é o mesmo caso de uso na interface web e no Artisan.
 
 ## Tutorial com Docker Compose
 
@@ -90,7 +90,7 @@ docker compose exec payment php artisan payments:metrics
 docker compose exec gateway php -r 'echo file_get_contents("http://127.0.0.1:8080/stats"), PHP_EOL;'
 ```
 
-Na aba **Pedidos**, busque pelo ID ou pela loja, filtre por status e abra o histórico. **Registrar evento** aceita a criação de um pedido ou uma mudança de status e mostra o resultado do processador. Na aba **Pagamentos**, consulte o valor, as tentativas e a referência do provedor. O botão **Reconciliar** aparece em pagamentos ambíguos ou com falha definitiva. Uma tentativa adicional exige confirmação de ausência pelo provedor e suporte a idempotência.
+Na aba **Pedidos**, use **Criar pedido** para cadastrar o ID, a loja e o valor. Nos detalhes de um pedido em andamento, use **Alterar status** para escolher um avanço ou cancelar o pedido. Pedidos entregues e cancelados podem ser consultados com seu histórico de status. Na aba **Pagamentos**, consulte o valor, as tentativas e a referência do provedor. O botão **Reconciliar** aparece em pagamentos ambíguos ou com falha definitiva. Uma tentativa adicional exige confirmação de ausência pelo provedor e suporte a idempotência.
 
 O simulador começa em `fail_first`. Aguarde o scheduler e use **Atualizar** para conferir os dois pagamentos da fixture. `docker compose --profile demo down` encerra os serviços e preserva os volumes.
 
@@ -104,15 +104,19 @@ Capturas feitas no Chromium com o painel em execução no Docker Compose. As tel
 
 ### Pedidos
 
-![Lista da fixture com os pedidos PED-100, PED-200 e PED-300 e seus status finais](docs/screenshots/02-pedidos.png)
+![Lista de pedidos do ambiente de demonstração com o botão Criar pedido](docs/screenshots/02-pedidos.png)
 
 ### Detalhes do pedido
 
-![Painel lateral do PED-100 com o histórico de eventos e o reenvio da entrega](docs/screenshots/03-detalhe-pedido.png)
+![Painel lateral de um pedido recém-criado com histórico de status e ação Alterar status](docs/screenshots/03-detalhe-pedido.png)
 
-### Registro de evento
+### Criar pedido
 
-![Formulário de criação de pedido com identificador, loja, valor e horário](docs/screenshots/04-registro-evento.png)
+![Formulário Criar pedido com identificador, loja, valor e horário](docs/screenshots/04-criar-pedido.png)
+
+### Alterar status
+
+![Formulário Alterar status com o status atual e a seleção do próximo status](docs/screenshots/08-alterar-status.png)
 
 ### Pagamentos
 

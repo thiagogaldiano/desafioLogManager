@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatMoney, serializeEvent } from '../src/domain/operations.js'
+import { availableOrderStatuses, formatMoney, serializeEvent } from '../src/domain/operations.js'
 
 test('exibe centavos inteiros sem perda de precisão', () => {
   const normalized = formatMoney('922337203685477580').replace(/\s/gu, ' ')
@@ -14,4 +14,13 @@ test('envia um valor decimal sem passar pelo Number do navegador', () => {
   })
   assert.match(payload, /"value":92233720368547758\.02/)
   assert.equal(JSON.parse(payload).payload.store, 'Loja "A"')
+})
+
+test('oferece apenas avanços de status e cancelamento antes da entrega', () => {
+  assert.deepEqual(availableOrderStatuses('created'), ['ready_to_ship', 'shipped', 'delivered', 'cancelled'])
+  assert.deepEqual(availableOrderStatuses('ready_to_ship'), ['shipped', 'delivered', 'cancelled'])
+  assert.deepEqual(availableOrderStatuses('shipped'), ['delivered', 'cancelled'])
+  assert.deepEqual(availableOrderStatuses('delivered'), [])
+  assert.deepEqual(availableOrderStatuses('cancelled'), [])
+  assert.deepEqual(availableOrderStatuses('desconhecido'), [])
 })

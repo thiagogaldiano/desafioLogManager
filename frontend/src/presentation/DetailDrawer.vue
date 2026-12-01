@@ -1,11 +1,11 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { X, Package, CreditCard, RotateCcw, Plus } from '@lucide/vue'
-import { formatDate, formatMoney, orderStatuses } from '../domain/operations.js'
+import { X, Package, CreditCard, RotateCcw, Pencil } from '@lucide/vue'
+import { availableOrderStatuses, formatDate, formatMoney, orderReasonLabel, orderStatuses } from '../domain/operations.js'
 import StatusBadge from './StatusBadge.vue'
 
 defineProps({ detail: { type: Object, required: true }, feedback: String, busy: Boolean })
-const emit = defineEmits(['close', 'event', 'payment', 'reconcile'])
+const emit = defineEmits(['close', 'change-status', 'payment', 'reconcile'])
 const dialog = ref(null)
 const allowRetry = ref(false)
 onMounted(() => dialog.value.showModal())
@@ -28,20 +28,20 @@ onMounted(() => dialog.value.showModal())
           <div><span>Atualizado em</span><strong>{{ formatDate(detail.data.order.updated_at) }}</strong></div>
         </div>
         <div class="drawer-actions">
-          <button v-if="!['delivered', 'cancelled'].includes(detail.data.order.status)" class="primary" type="button" @click="emit('event', detail.orderId)"><Plus :size="17" /> Registrar evento</button>
+          <button v-if="availableOrderStatuses(detail.data.order.status).length" class="primary" type="button" @click="emit('change-status', detail.data.order)"><Pencil :size="16" /> Alterar status</button>
           <button v-if="detail.data.order.status === 'delivered'" class="secondary" type="button" @click="emit('payment', detail.orderId)"><CreditCard :size="17" /> Ver pagamento</button>
         </div>
-        <h3>Histórico de eventos</h3>
+        <h3>Histórico de status</h3>
         <ol class="timeline">
           <li v-for="event in detail.data.history" :key="event.event_id">
             <div><strong>{{ orderStatuses[event.type] || event.type }}</strong><StatusBadge :status="event.status" /></div>
             <p>{{ formatDate(event.occurred_at) }} · {{ event.event_id }}</p>
-            <p v-if="event.reason" class="technical">{{ event.reason }}</p>
+            <p v-if="event.reason" class="technical">{{ orderReasonLabel(event.reason) }}</p>
           </li>
         </ol>
         <template v-if="detail.data.receipts.length">
           <h3>Reenvios e conflitos</h3>
-          <ol class="timeline"><li v-for="(receipt, index) in detail.data.receipts" :key="index"><div><strong>{{ receipt.event_id }}</strong><StatusBadge :status="receipt.result" /></div><p>{{ formatDate(receipt.received_at) }} · {{ receipt.reason }}</p></li></ol>
+          <ol class="timeline"><li v-for="(receipt, index) in detail.data.receipts" :key="index"><div><strong>{{ receipt.event_id }}</strong><StatusBadge :status="receipt.result" /></div><p>{{ formatDate(receipt.received_at) }} · {{ orderReasonLabel(receipt.reason) }}</p></li></ol>
         </template>
       </template>
       <template v-else-if="detail.data?.payment">

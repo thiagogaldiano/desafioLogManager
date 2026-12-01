@@ -6,6 +6,35 @@ export const orderStatuses = {
   cancelled: 'Cancelado',
 }
 
+const orderProgress = ['created', 'ready_to_ship', 'shipped', 'delivered']
+
+export function availableOrderStatuses(current) {
+  const position = orderProgress.indexOf(current)
+  return position < 0 || current === 'delivered'
+    ? []
+    : [...orderProgress.slice(position + 1), 'cancelled']
+}
+
+const orderReasons = {
+  already_in_state: 'O pedido já está nesse status.',
+  before_creation: 'A data informada é anterior à criação do pedido.',
+  created_conflict: 'Já existe um pedido com esse identificador.',
+  duplicate_event: 'Esta solicitação já foi registrada.',
+  event_id_conflict: 'Esta solicitação entrou em conflito com um registro anterior.',
+  invalid_event: 'Confira os dados informados.',
+  invalid_store: 'Informe um nome de loja válido.',
+  invalid_timestamp: 'Informe uma data e hora válidas.',
+  invalid_type: 'Selecione um status válido.',
+  invalid_value: 'O valor informado é inválido.',
+  order_cancelled: 'O pedido está cancelado.',
+  stale_transition: 'O pedido já avançou para um status posterior.',
+  terminal_conflict: 'O pedido já tem um status final.',
+}
+
+export function orderReasonLabel(reason) {
+  return orderReasons[reason] || reason
+}
+
 export const paymentStatuses = {
   pending: 'Pendente',
   processing: 'Em processamento',

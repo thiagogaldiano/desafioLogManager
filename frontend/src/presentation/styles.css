@@ -141,7 +141,7 @@ dialog::backdrop { background: #0e1e39a0; }
 .drawer { width: min(540px, 100vw); height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-radius: 12px 0 0 12px; }
 .drawer-inner, .dialog-inner { padding: 1.35rem; }
 .drawer-inner { min-height: 100%; }
-.event-dialog { width: min(520px, calc(100vw - 1.5rem)); border-radius: 12px; }
+.order-action-dialog { width: min(520px, calc(100vw - 1.5rem)); border-radius: 12px; }
 .dialog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem; }
 .dialog-header h2 { font-size: 1.6rem; letter-spacing: -.04em; overflow-wrap: anywhere; }
 .eyebrow { display: flex; align-items: center; gap: .4rem; font-size: .875rem; font-weight: 650; color: var(--accent-dark); margin-bottom: .3rem; }
@@ -158,7 +158,10 @@ dialog::backdrop { background: #0e1e39a0; }
 .timeline li p { color: var(--subtle); font-size: .875rem; margin-top: .25rem; }
 .technical { font-size: .825rem; font-family: ui-monospace, monospace; }
 .form-grid label { display: flex; flex-direction: column; gap: .4rem; }
+.status-field { display: grid; gap: .4rem; }
 .form-grid input, .form-grid select { width: 100%; }
+.form-context { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; background: #f6f8fb; border: 1px solid var(--line); border-radius: 8px; padding: .65rem .8rem; margin-bottom: 1rem; color: var(--ink); }
+.form-context span:not(.status-badge) { font-size: .9rem; color: var(--subtle); }
 .dialog-actions { justify-content: flex-end; margin-top: 1.15rem; }
 .form-grid + .notice, .reconcile + .notice { margin-top: .9rem; }
 .reconcile { padding: .85rem; background: #f8fafd; border: 1px solid var(--line); border-radius: 8px; }

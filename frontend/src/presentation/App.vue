@@ -5,7 +5,7 @@ import { useOperations } from '../application/useOperations.js'
 import { eventResults, formatDate, formatMoney, orderStatuses, paymentStatuses } from '../domain/operations.js'
 import { createOperationsApi } from '../infrastructure/operationsApi.js'
 import DetailDrawer from './DetailDrawer.vue'
-import EventDialog from './EventDialog.vue'
+import OrderActionDialog from './OrderActionDialog.vue'
 import LoginView from './LoginView.vue'
 import StatusBadge from './StatusBadge.vue'
 
@@ -15,7 +15,7 @@ const sessionError = ref('')
 const loginBusy = ref(false)
 const loginError = ref('')
 const search = ref('')
-const eventDialog = ref(null)
+const orderAction = ref(null)
 const reconciliationMessage = ref('')
 const reconciling = ref(false)
 const api = createOperationsApi(() => loadSession())
@@ -103,7 +103,7 @@ function updateFilter(key, value) {
   filters.value = { ...filters.value, [key]: value, page: 1 }
 }
 
-function refreshAfterEvent() {
+function refreshAfterOrderChange() {
   refresh()
   if (detail.value) openDetail(detail.value.orderId)
 }
@@ -128,7 +128,7 @@ async function reconcile(retry) {
 }
 
 watch(user, value => {
-  if (!value) eventDialog.value = null
+  if (!value) orderAction.value = null
 })
 onMounted(loadSession)
 </script>
@@ -157,7 +157,7 @@ onMounted(loadSession)
       <div class="workspace-content">
         <section class="page-intro">
           <div><h1>{{ orders ? 'Pedidos' : 'Pagamentos' }}</h1><p>{{ orders ? 'Acompanhe as entregas e o histórico de cada pedido.' : 'Consulte comissões, tentativas e reconciliações.' }}</p></div>
-          <button v-if="orders" class="primary" type="button" @click="eventDialog = {}"><Plus :size="19" /> Registrar evento</button>
+          <button v-if="orders" class="primary" type="button" @click="orderAction = {}"><Plus :size="19" /> Criar pedido</button>
         </section>
         <p v-if="sessionError" class="notice danger" role="alert">{{ sessionError }}</p>
         <div class="metrics">
@@ -199,7 +199,7 @@ onMounted(loadSession)
         </section>
       </div>
     </main>
-    <DetailDrawer v-if="detail" :key="detail.resource + detail.orderId" :detail="detail" :busy="reconciling" :feedback="reconciliationMessage" @close="closeDetail" @event="id => eventDialog = { orderId: id }" @payment="showPayment" @reconcile="reconcile" />
-    <EventDialog v-if="eventDialog" :order-id="eventDialog.orderId" :submit="api.submitEvent" @close="eventDialog = null" @saved="refreshAfterEvent" />
+    <DetailDrawer v-if="detail" :key="detail.resource + detail.orderId" :detail="detail" :busy="reconciling" :feedback="reconciliationMessage" @close="closeDetail" @change-status="order => orderAction = { order }" @payment="showPayment" @reconcile="reconcile" />
+    <OrderActionDialog v-if="orderAction" :order="orderAction.order" :submit="api.submitEvent" @close="orderAction = null" @saved="refreshAfterOrderChange" />
   </div>
 </template>
