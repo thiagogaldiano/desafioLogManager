@@ -51,13 +51,14 @@ export const eventResults = {
 }
 
 const dates = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+const preciseDates = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium' })
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
-export function formatDate(value) {
+export function formatDate(value, withSeconds = false) {
   if (!value) return '—'
   const normalized = value.includes('T') ? value : value.replace(' ', 'T') + 'Z'
   const date = new Date(normalized)
-  return Number.isNaN(date.getTime()) ? '—' : dates.format(date)
+  return Number.isNaN(date.getTime()) ? '—' : (withSeconds ? preciseDates : dates).format(date)
 }
 
 export function formatMoney(cents) {
@@ -67,14 +68,11 @@ export function formatMoney(cents) {
   return reais.formatToParts(value / 100n).map(part => part.type === 'fraction' ? fraction : part.value).join('')
 }
 
-export function serializeEvent({ eventId, orderId, type, occurredAt, store, value }) {
-  const event = { event_id: eventId, order_id: orderId.trim(), type, occurred_at: new Date(occurredAt).toISOString() }
-  if (type !== 'created') return JSON.stringify({ ...event, payload: {} })
-
+export function normalizeOrderValue(value) {
   const decimal = value.trim().replace(',', '.')
   if (!/^(0|[1-9]\d*)(\.\d{1,2})?$/.test(decimal)) {
     throw new Error('Informe um valor em reais com até duas casas decimais.')
   }
 
-  return JSON.stringify(event).slice(0, -1) + ',"payload":{"store":' + JSON.stringify(store.trim()) + ',"value":' + decimal + '}}'
+  return decimal
 }

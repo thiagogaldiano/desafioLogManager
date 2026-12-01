@@ -90,7 +90,7 @@ docker compose exec payment php artisan payments:metrics
 docker compose exec gateway php -r 'echo file_get_contents("http://127.0.0.1:8080/stats"), PHP_EOL;'
 ```
 
-Na aba **Pedidos**, use **Criar pedido** para cadastrar o ID, a loja e o valor. Nos detalhes de um pedido em andamento, use **Alterar status** para escolher um avanço ou cancelar o pedido. Pedidos entregues e cancelados podem ser consultados com seu histórico de status. Na aba **Pagamentos**, consulte o valor, as tentativas e a referência do provedor. O botão **Reconciliar** aparece em pagamentos ambíguos ou com falha definitiva. Uma tentativa adicional exige confirmação de ausência pelo provedor e suporte a idempotência.
+Na aba **Pedidos**, use **Criar pedido** e informe a loja e o valor. O Laravel gera o UUID e registra a data e a hora da criação. Nos detalhes de um pedido em andamento, use **Alterar status** para escolher um avanço ou cancelar o pedido. O servidor registra o horário da mudança e o painel exibe esse horário no histórico. Na aba **Pagamentos**, consulte o valor, as tentativas e a referência do provedor. O botão **Reconciliar** aparece em pagamentos ambíguos ou com falha definitiva. Uma tentativa adicional exige confirmação de ausência pelo provedor e suporte a idempotência.
 
 O simulador começa em `fail_first`. Aguarde o scheduler e use **Atualizar** para conferir os dois pagamentos da fixture. `docker compose --profile demo down` encerra os serviços e preserva os volumes.
 
@@ -108,15 +108,15 @@ Capturas feitas no Chromium com o painel em execução no Docker Compose. As tel
 
 ### Detalhes do pedido
 
-![Painel lateral de um pedido recém-criado com histórico de status e ação Alterar status](docs/screenshots/03-detalhe-pedido.png)
+![Detalhes do pedido com UUID, data de criação, status atual e histórico de status](docs/screenshots/03-detalhe-pedido.png)
 
 ### Criar pedido
 
-![Formulário Criar pedido com identificador, loja, valor e horário](docs/screenshots/04-criar-pedido.png)
+![Formulário Criar pedido com os campos de loja e valor](docs/screenshots/04-criar-pedido.png)
 
 ### Alterar status
 
-![Formulário Alterar status com o status atual e a seleção do próximo status](docs/screenshots/08-alterar-status.png)
+![Formulário Alterar status com o UUID do pedido, o status atual e a seleção do próximo status](docs/screenshots/08-alterar-status.png)
 
 ### Pagamentos
 

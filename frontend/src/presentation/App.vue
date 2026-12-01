@@ -200,6 +200,6 @@ onMounted(loadSession)
       </div>
     </main>
     <DetailDrawer v-if="detail" :key="detail.resource + detail.orderId" :detail="detail" :busy="reconciling" :feedback="reconciliationMessage" @close="closeDetail" @change-status="order => orderAction = { order }" @payment="showPayment" @reconcile="reconcile" />
-    <OrderActionDialog v-if="orderAction" :order="orderAction.order" :submit="api.submitEvent" @close="orderAction = null" @saved="refreshAfterOrderChange" />
+    <OrderActionDialog v-if="orderAction" :order="orderAction.order" :create-order="api.createOrder" :change-order-status="api.changeOrderStatus" @close="orderAction = null" @saved="refreshAfterOrderChange" />
   </div>
 </template>

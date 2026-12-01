@@ -1,27 +1,27 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { X, PackagePlus, Pencil } from '@lucide/vue'
-import { availableOrderStatuses, eventResults, orderReasonLabel, orderStatuses, serializeEvent } from '../domain/operations.js'
+import { availableOrderStatuses, eventResults, formatDate, normalizeOrderValue, orderReasonLabel, orderStatuses } from '../domain/operations.js'
 import StatusBadge from './StatusBadge.vue'
 
-const props = defineProps({ order: Object, submit: { type: Function, required: true } })
+const props = defineProps({
+  order: Object,
+  createOrder: { type: Function, required: true },
+  changeOrderStatus: { type: Function, required: true },
+})
 const emit = defineEmits(['close', 'saved'])
 const dialog = ref(null)
 const editing = computed(() => Boolean(props.order))
 const title = computed(() => editing.value ? 'Alterar status' : 'Criar pedido')
 const nextStatuses = computed(() => availableOrderStatuses(props.order?.status))
-const now = new Date()
-now.setMinutes(now.getMinutes() - now.getTimezoneOffset())
 const form = ref({
-  orderId: props.order?.order_id || '',
   type: props.order ? '' : 'created',
-  occurredAt: now.toISOString().slice(0, 19),
   store: '',
   value: '',
 })
 const feedback = ref('')
 const submitted = ref(false)
-const confirmed = ref(false)
+const completedAction = ref(null)
 const busy = ref(false)
 let lastAttempt
 onMounted(() => dialog.value.showModal())
@@ -36,15 +36,20 @@ async function save() {
   busy.value = true
   feedback.value = ''
   try {
-    const snapshot = JSON.stringify(form.value)
+    const data = editing.value ? { status: form.value.type } : {
+      store: form.value.store.trim(),
+      value: normalizeOrderValue(form.value.value),
+    }
+    const snapshot = JSON.stringify(data)
     if (lastAttempt?.snapshot !== snapshot) {
-      lastAttempt = { snapshot, eventId: 'ops-' + crypto.randomUUID() }
+      lastAttempt = { snapshot, key: crypto.randomUUID() }
     }
 
-    const response = await props.submit(serializeEvent({ ...form.value, eventId: lastAttempt.eventId }))
-    const result = response.results[0]
-    confirmed.value = result.status === 'applied'
-    if (confirmed.value) {
+    const result = editing.value
+      ? await props.changeOrderStatus(props.order.order_id, data.status, lastAttempt.key)
+      : await props.createOrder(data, lastAttempt.key)
+    if (result.status === 'applied') {
+      completedAction.value = result
       feedback.value = editing.value ? 'Status alterado com sucesso.' : 'Pedido criado com sucesso.'
     } else {
       feedback.value = orderReasonLabel(result.reason) || eventResults[result.status] || result.status
@@ -83,13 +88,15 @@ async function save() {
           </div>
         </template>
         <template v-else>
-          <label class="wide">ID do pedido<input v-model="form.orderId" required maxlength="128" pattern="[A-Za-z0-9._:\-]{1,128}" placeholder="Ex. PED-400" :readonly="submitted || busy" /></label>
           <label>Loja<input v-model="form.store" required maxlength="255" placeholder="Nome da loja" :readonly="submitted || busy" /></label>
           <label>Valor do pedido (R$)<input v-model="form.value" required inputmode="decimal" placeholder="0,00" :readonly="submitted || busy" /></label>
         </template>
-        <label class="wide">Data e hora local<input v-model="form.occurredAt" type="datetime-local" required step="1" :readonly="submitted || busy" /></label>
       </div>
-      <p v-if="feedback" role="status" class="notice" :class="confirmed ? 'success' : submitted ? '' : 'danger'">{{ feedback }}</p>
+      <p v-if="feedback" role="status" class="notice" :class="completedAction ? 'success' : submitted ? '' : 'danger'">{{ feedback }}</p>
+      <div v-if="completedAction" class="form-context action-result">
+        <strong>{{ completedAction.order_id }}</strong>
+        <span>{{ formatDate(completedAction.occurred_at, true) }}</span>
+      </div>
       <div class="dialog-actions">
         <button class="secondary" type="button" @click="dialog.close()">{{ submitted ? 'Fechar' : 'Cancelar' }}</button>
         <button v-if="!submitted" class="primary" type="submit" :disabled="busy">{{ busy ? 'Salvando…' : editing ? 'Salvar status' : title }}</button>

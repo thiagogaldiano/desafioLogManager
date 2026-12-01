@@ -25,7 +25,8 @@ onMounted(() => dialog.value.showModal())
           <div><span>Loja</span><strong>{{ detail.data.order.store }}</strong></div>
           <div><span>Valor do pedido</span><strong>{{ formatMoney(detail.data.order.value_cents) }}</strong></div>
           <div><span>Situação</span><StatusBadge :status="detail.data.order.status" /></div>
-          <div><span>Atualizado em</span><strong>{{ formatDate(detail.data.order.updated_at) }}</strong></div>
+          <div><span>Criado em</span><strong>{{ formatDate(detail.data.order.created_occurred_at, true) }}</strong></div>
+          <div><span>Status atual desde</span><strong>{{ formatDate(detail.data.order.last_occurred_at, true) }}</strong></div>
         </div>
         <div class="drawer-actions">
           <button v-if="availableOrderStatuses(detail.data.order.status).length" class="primary" type="button" @click="emit('change-status', detail.data.order)"><Pencil :size="16" /> Alterar status</button>
@@ -35,7 +36,7 @@ onMounted(() => dialog.value.showModal())
         <ol class="timeline">
           <li v-for="event in detail.data.history" :key="event.event_id">
             <div><strong>{{ orderStatuses[event.type] || event.type }}</strong><StatusBadge :status="event.status" /></div>
-            <p>{{ formatDate(event.occurred_at) }} · {{ event.event_id }}</p>
+            <p>{{ formatDate(event.occurred_at, true) }} · {{ event.event_id }}</p>
             <p v-if="event.reason" class="technical">{{ orderReasonLabel(event.reason) }}</p>
           </li>
         </ol>

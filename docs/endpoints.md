@@ -66,10 +66,12 @@ Rotas protegidas retornam HTTP 401 sem sessão quando a requisição pede JSON. 
 | Método e caminho | Entrada | Resposta |
 | --- | --- | --- |
 | `GET /api/operations/orders` | `q` para buscar por ID ou loja, `status` e `page` opcionais | HTTP 200 com `items`, `page`, `lastPage`, `total` e `counts`. |
+| `POST /api/operations/orders` | `{"store":"Loja API","value":"120.00"}` | HTTP 201 com o UUID e a data de criação gerados no servidor. |
 | `GET /api/operations/orders/{orderId}` | ID do pedido | HTTP 200 com `order`, os últimos 50 eventos em `history` e até 25 reenvios ou conflitos em `receipts`. HTTP 404 se não existir. |
-| `POST /api/operations/orders/events` | Um objeto de evento no mesmo formato do webhook | HTTP 200 com `results` e `summary`, inclusive para um evento rejeitado pelas regras de negócio. HTTP 400 para JSON malformado, 422 se a entrada não for um objeto, ou 503 em falha de processamento. |
+| `POST /api/operations/orders/{orderId}/status` | `{"status":"ready_to_ship"}` | HTTP 200 com o resultado e a data e hora registradas no servidor. HTTP 404 se o pedido não existir. |
+| `POST /api/operations/orders/events` | Um objeto de evento completo no formato do webhook | HTTP 200 com `results` e `summary`, inclusive para um evento rejeitado pelas regras de negócio. HTTP 400 para JSON malformado, 422 se a entrada não for um objeto, ou 503 em falha de processamento. |
 
-O painel usa essa rota em **Criar pedido**, com `type: created`, e em **Alterar status**, com o novo status em `type`.
+As ações **Criar pedido** e **Alterar status** enviam `Idempotency-Key` com um UUID por ação. Repita a mesma chave e os mesmos dados se precisar reenviar a solicitação. O serviço devolve o resultado original, incluindo `order_id`, `occurred_at` em UTC, `status` de processamento e `reason`. Reutilizar a chave para dados diferentes retorna HTTP 409. Um UUID inválido, um status inválido ou uma tentativa de enviar `occurred_at` retorna HTTP 422. Na criação, o valor em reais é enviado como string decimal e o `order_id` é reservado ao servidor.
 
 Os estados dos pedidos aceitos no filtro são `created`, `ready_to_ship`, `shipped`, `delivered` e `cancelled`. As listas retornam 12 itens por página. `total` respeita os filtros. `counts` agrega todos os registros por estado.
 

@@ -1,11 +1,12 @@
 export function createOperationsApi(onSessionExpired) {
   let csrf = ''
 
-  async function request(path, { body, signal } = {}) {
+  async function request(path, { body, signal, actionKey } = {}) {
     const headers = { Accept: 'application/json' }
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json'
       headers['X-CSRF-TOKEN'] = csrf
+      if (actionKey) headers['Idempotency-Key'] = actionKey
     }
     const response = await fetch('/api/operations' + path, {
       method: body === undefined ? 'GET' : 'POST', headers, body, signal, credentials: 'same-origin',
@@ -33,7 +34,10 @@ export function createOperationsApi(onSessionExpired) {
     logout: () => request('/logout', { body: '{}' }),
     list: query,
     detail: (resource, orderId, signal) => request('/' + resource + '/' + encodeURIComponent(orderId), { signal }),
-    submitEvent: body => request('/orders/events', { body }),
+    createOrder: (data, actionKey) => request('/orders', { body: JSON.stringify(data), actionKey }),
+    changeOrderStatus: (orderId, status, actionKey) => request('/orders/' + encodeURIComponent(orderId) + '/status', {
+      body: JSON.stringify({ status }), actionKey,
+    }),
     reconcile: (orderId, retry) => request('/payments/' + encodeURIComponent(orderId) + '/reconcile', { body: JSON.stringify({ retry }) }),
   }
 }

@@ -161,6 +161,8 @@ dialog::backdrop { background: #0e1e39a0; }
 .status-field { display: grid; gap: .4rem; }
 .form-grid input, .form-grid select { width: 100%; }
 .form-context { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; background: #f6f8fb; border: 1px solid var(--line); border-radius: 8px; padding: .65rem .8rem; margin-bottom: 1rem; color: var(--ink); }
+.form-context strong { overflow-wrap: anywhere; }
+.action-result { margin-top: .6rem; margin-bottom: 0; }
 .form-context span:not(.status-badge) { font-size: .9rem; color: var(--subtle); }
 .dialog-actions { justify-content: flex-end; margin-top: 1.15rem; }
 .form-grid + .notice, .reconcile + .notice { margin-top: .9rem; }
