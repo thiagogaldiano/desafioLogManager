@@ -36,6 +36,7 @@ services/
   order-service/     Pedidos, sessão dos operadores e entrega do painel Vue
   payment-service/   Pagamentos, tentativas e API interna de reconciliação
 contracts/           Contrato versionado de entrega
+docs/                Referência dos endpoints e capturas do painel
 fixtures/            Lote usado na demonstração
 docker/              Imagens e inicialização do MySQL
 scripts/             Aceite e teste de carga
@@ -93,6 +94,38 @@ Na aba **Pedidos**, busque pelo ID ou pela loja, filtre por status e abra o hist
 
 O simulador começa em `fail_first`. Aguarde o scheduler e use **Atualizar** para conferir os dois pagamentos da fixture. `docker compose --profile demo down` encerra os serviços e preserva os volumes.
 
+## Telas do painel
+
+Capturas feitas no Chromium com o painel em execução no Docker Compose. As telas usam dados de demonstração.
+
+### Login
+
+![Tela de login do painel Rota com campos de usuário e senha](docs/screenshots/01-login.png)
+
+### Pedidos
+
+![Lista da fixture com os pedidos PED-100, PED-200 e PED-300 e seus status finais](docs/screenshots/02-pedidos.png)
+
+### Detalhes do pedido
+
+![Painel lateral do PED-100 com o histórico de eventos e o reenvio da entrega](docs/screenshots/03-detalhe-pedido.png)
+
+### Registro de evento
+
+![Formulário de criação de pedido com identificador, loja, valor e horário](docs/screenshots/04-registro-evento.png)
+
+### Pagamentos
+
+![Lista com os dois pagamentos da fixture e o total confirmado de R$ 35,00](docs/screenshots/05-pagamentos.png)
+
+### Detalhes do pagamento
+
+![Comissão do PED-100, referência do provedor e histórico das duas tentativas](docs/screenshots/06-detalhe-pagamento.png)
+
+### Reconciliação
+
+![Detalhe de um pagamento com resposta perdida e ação de reconciliação](docs/screenshots/07-reconciliacao.png)
+
 ## Validação do cenário
 
 O teste ponta a ponta processou os 10 eventos de [`fixtures/events.json`](fixtures/events.json) em um ambiente limpo com Docker Compose, MySQL e RabbitMQ.
@@ -117,6 +150,8 @@ Persistir a entrega pendente permite registrá-la assim que houver dados para va
 O teste confirma a unicidade da obrigação no banco e do efeito no gateway simulado. No provedor real, a garantia contra duplicidade após uma resposta perdida depende de deduplicação atômica por pedido ou por chave idempotente. Sem essa garantia, o pagamento ambíguo permanece em `unknown` para reconciliação. Falhas recuperáveis ficam agendadas, e o esgotamento das tentativas preserva a obrigação e seu histórico.
 
 ## Entrada e comandos
+
+A [referência dos endpoints](docs/endpoints.md) documenta o webhook, a sessão do operador, a API do painel e a API interna de pagamentos, com exemplos de uso e respostas HTTP.
 
 `POST /api/webhooks/marketplace` recebe um objeto JSON ou um array. Os IDs são ASCII, sensíveis a maiúsculas e têm até 128 caracteres. Use timestamps UTC em RFC 3339. A criação recebe `payload.store` e `payload.value` como número decimal em reais, com até duas casas. Status posteriores usam o valor persistido na criação.
 
