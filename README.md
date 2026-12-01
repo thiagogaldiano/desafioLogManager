@@ -31,15 +31,30 @@ docker compose exec payment php artisan payments:metrics
 docker compose exec gateway php -r 'echo file_get_contents("http://127.0.0.1:8080/stats"), PHP_EOL;'
 ```
 
-A API escuta em `127.0.0.1:8088` por padrão. O Compose inicia migrations antes dos workers e guarda MySQL e RabbitMQ em volumes persistentes. O simulador começa em `fail_first`. A primeira chamada de cada pagamento falha antes da cobrança, e o scheduler agenda o retry. Após a conclusão:
+A API escuta em `127.0.0.1:8088` por padrão. O Compose inicia as migrations antes dos workers e guarda MySQL e RabbitMQ em volumes persistentes. Os serviços de migration encerram com código `0` ao concluir. O simulador começa em `fail_first`. `docker compose --profile demo down` preserva os volumes.
 
-| Pedido | Status | Efeito financeiro |
+## Validação do cenário
+
+O teste ponta a ponta processou os 10 eventos de [`fixtures/events.json`](fixtures/events.json) em um ambiente limpo com Docker Compose, MySQL e RabbitMQ.
+
+| Pedido | Status final | Pagamento ao motorista |
 | --- | --- | --- |
-| PED-100 | delivered | R$ 15,00 |
-| PED-200 | cancelled | Nenhum |
-| PED-300 | delivered | R$ 20,00 |
+| `PED-100` | `delivered` | R$ 15,00, uma vez |
+| `PED-200` | `cancelled` | Nenhum |
+| `PED-300` | `delivered` | R$ 20,00, uma vez |
 
-O simulador deve retornar `{"calls":4,"effects":2,"total_cents":3500}`. O replay da fixture aumenta os recebimentos auditados e mantém esses totais. `docker compose --profile demo down` preserva os volumes.
+O gateway simulado recusou a primeira tentativa de cada pagamento antes de efetivá-lo. O serviço agendou novas tentativas e a segunda tentativa de cada uma foi confirmada. Foram **quatro chamadas e dois efeitos financeiros**, somando **R$ 35,00**. Depois de recriar os contêineres e reimportar o lote com os mesmos volumes, os 10 eventos foram reconhecidos como duplicados. O gateway manteve o resultado `{"calls":4,"effects":2,"total_cents":3500}`.
+
+| Evento | Resultado observado |
+| --- | --- |
+| `evt-003` | `shipped` chegou após `delivered` e foi ignorado com `stale_transition`. |
+| `evt-004` repetido | Ignorado com `duplicate_event`. |
+| `evt-012` | `shipped` chegou após o cancelamento e foi ignorado com `order_cancelled`. |
+| `evt-020` | A entrega de `PED-300` chegou antes da criação e ficou em `pending_dependency`. Após `evt-021`, foi reaplicada com o valor registrado na criação. |
+
+Persistir a entrega pendente permite registrá-la assim que houver dados para validar a transição e calcular a comissão. As pendências são reaplicadas por `occurred_at`, com desempate por `event_id`. Em um teste complementar, `ready_to_ship` recebido depois de `shipped` manteve o pedido em `shipped`. Um valor negativo foi rejeitado com `invalid_value`, e o evento válido seguinte foi aplicado.
+
+O teste confirma a unicidade da obrigação no banco e do efeito no gateway simulado. No provedor real, a garantia contra duplicidade após uma resposta perdida depende de deduplicação atômica por pedido ou por chave idempotente. Sem essa garantia, o pagamento ambíguo permanece em `unknown` para reconciliação. Falhas recuperáveis ficam agendadas, e o esgotamento das tentativas preserva a obrigação e seu histórico.
 
 ## Entrada e comandos
 
@@ -97,7 +112,12 @@ docker compose run --rm --no-deps -e RUN_INTEGRATION=1 -e EXPECT_LOST_RESPONSE=1
 - O scheduler consulta MySQL a cada cinco segundos. O serviço registra a tentativa antes da chamada HTTP e condiciona a atualização ao token e ao lease. O adaptador legado aceita `pay(string $orderId, float $amount): void` e converte centavos na borda. A garantia externa depende de deduplicação atômica ou consulta conclusiva do provedor.
 - Logs JSON correlacionam eventos, mensagens e tentativas. Os schedulers registram métricas a cada minuto. Pendências de criação com uma hora de idade geram alerta. A demonstração usa o servidor PHP incluído na imagem e o RabbitMQ de um nó.
 - O requisito Laravel 11 está fixado em 11.57.2 nos lockfiles. Na geração, o Composer reportou cinco avisos para `laravel/framework`. Rode `composer audit` para ver a situação atual. O Compose é para uso local. Antes de expor a aplicação, migre para uma versão suportada e valide os contratos reais de assinatura, idempotência e reconciliação.
-- Em 2 milhões de eventos/dia, a média é de aproximadamente 23,1/s. Use os alvos de 231 e 1.157 eventos/s como hipóteses de pico. O script abaixo mede requisições de criação independentes e inclui espera pelo cliente no p95. Use `orders:metrics` e `payments:metrics` para acompanhar filas e outbox em cenários que incluam entrega.
+
+## Perguntas da conversa final
+
+### 1. O que mudaria com 2 milhões de eventos por dia?
+
+Dois milhões de eventos por dia equivalem a **23,1 eventos por segundo em média**. O dimensionamento considera os picos de chegada, a proporção de pedidos entregues e o limite de chamadas do gateway. Os alvos de 231 e 1.157 eventos/s representam hipóteses de pico de aproximadamente 10 e 50 vezes a média.
 
 ```bash
 docker compose run --rm --no-deps -v "$PWD/scripts:/bench:ro" order \
@@ -106,11 +126,39 @@ docker compose run --rm --no-deps -v "$PWD/scripts:/bench:ro" order \
   php /bench/load.php http://order:8080/api/webhooks/marketplace 1157 3 64
 ```
 
-Em uma execução local de 3 segundos por alvo e 64 requisições em voo, todos os pedidos retornaram HTTP 200.
+Em uma execução local de 3 segundos por alvo e 64 requisições em voo, todas as requisições retornaram HTTP 200.
 
 | Alvo (eventos/s) | Requisições | Vazão de conclusão (eventos/s) | p95 (com espera no cliente) |
 | --- | ---: | ---: | ---: |
 | 231 | 693 | 229,0 | 78,2 ms |
 | 1.157 | 3.471 | 237,9 | 11,0 s |
 
-O segundo pico acumulou espera no cliente e levou 14,6 segundos para concluir. Os valores descrevem esta execução local.
+O primeiro limite observado foi na ingestão. No segundo pico, a vazão ficou perto de 238 eventos/s, houve acúmulo de espera no cliente e o lote levou 14,6 segundos para concluir. O teste enviou apenas criações independentes. Para identificar qual componente saturou e medir a capacidade de pagamento, eu incluiria entregas e acompanharia tempo das transações, espera por locks no MySQL, idade do outbox, backlog no RabbitMQ e latência do gateway. Escalaria API, relay ou consumidores conforme o gargalo medido e limitaria a concorrência de pagamentos à capacidade do provedor.
+
+### 2. O que pode dar errado com vários processos?
+
+Dois processos podem tentar aplicar o mesmo evento, avançar o mesmo pedido ou iniciar o mesmo pagamento. A linha em `order_keys` serializa as transições por pedido, inclusive antes de existir uma linha em `orders`. Restrições únicas no banco protegem o ID do evento, o ID da mensagem e a obrigação por pedido.
+
+A transição para entregue e a gravação no outbox usam a mesma transação. Se o relay cair após publicar, a mensagem pode chegar de novo. O consumidor deduplica pela inbox e confirma o recebimento após o commit. No pagamento, cada reivindicação tem um token e um lease. A chamada ao gateway ocorre fora da transação. Um worker cuja reivindicação expirou fica impedido de sobrescrever o resultado, e o retry seguro usa a mesma chave de idempotência e o mesmo valor.
+
+### 3. Como persistir os dados em um banco relacional?
+
+Cada serviço usa seu próprio banco MySQL/InnoDB. Os valores monetários são registrados em centavos inteiros.
+
+| Serviço | Tabelas e índices principais |
+| --- | --- |
+| Pedidos | `order_keys` e `orders` têm chave por `order_id`. `inbound_events` tem `event_id` único e índice `(order_id, status, occurred_at, event_id)` para recuperar pendências. `event_receipts` tem índice `(event_id, received_at)` para auditar cada chegada. O `outbox` tem `message_id` único, restrição única por `(order_id, type)` e índice `(published_at, available_at)` para o relay. |
+| Pagamentos | A `inbox` tem `message_id` único. `payments` tem `order_id` e `idempotency_key` únicos, além dos índices `(status, next_attempt_at)` e `(status, lease_until)` para localizar retries e leases vencidos. `payment_attempts` tem `(payment_id, attempt_number)` único. `payment_reconciliations` guarda o resultado e o operador de cada verificação registrada. |
+
+### 4. Como investigar um pagamento que o motorista diz não ter recebido?
+
+1. Consultar `orders:report {orderId}` para conferir se a entrega foi aplicada, qual valor foi registrado e se a mensagem saiu do outbox.
+2. Localizar o `message_id` na inbox de pagamentos. Consultar a obrigação para verificar estado, valor, tentativas e a próxima execução agendada. Usar o `correlation_id` para localizar os logs relacionados.
+3. Consultar o provedor pela referência ou chave de idempotência. Em caso de `unknown`, usar `payments:reconcile {orderId} --actor=<identidade>` para registrar o resultado antes de autorizar uma nova tentativa.
+
+### 5. Como testar antes de colocar em produção?
+
+- **Testes unitários** cobrem transições, eventos fora de ordem, arredondamento, classificação de falhas e a política de retry.
+- **Testes de integração** usam MySQL e RabbitMQ reais para verificar concorrência, rollback de pedido e outbox, reentrega de mensagens e envio de mensagens inválidas à fila de descarte.
+- **Testes ponta a ponta** simulam falha antes de pagar, perda de resposta após o pagamento, reinício e replay. O teste confere separadamente o número de chamadas, o número de efeitos financeiros e o total pago.
+- **Pré-produção** inclui validar assinatura do webhook, idempotência e consulta no ambiente de testes do provedor. O teste de carga deve misturar transições, duplicatas e concentração de eventos no mesmo pedido, além de medir quanto tempo as filas levam para escoar após um pico ou uma indisponibilidade.
