@@ -6,6 +6,7 @@ namespace App\Presentation\Http;
 
 use App\Application\Payment\UseCases\ReconcileObligation;
 use App\Domain\Payment\Enums\PaymentStatus;
+use App\Infrastructure\Operations\OperationsCache;
 use Illuminate\Database\Connection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,7 @@ use stdClass;
 
 final readonly class PaymentOperations
 {
-    public function __construct(private Connection $db) {}
+    public function __construct(private Connection $db, private OperationsCache $cache) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -36,13 +37,19 @@ final readonly class PaymentOperations
 
             return $row;
         });
-        $stats = $this->db->table('payments')->selectRaw('status, COUNT(*) AS total, SUM(amount_cents) AS amount')
-            ->groupBy('status')->get()->keyBy('status');
+        $summary = $this->cache->remember('ops:payments:summary', 10, function (): array {
+            $stats = $this->db->table('payments')->selectRaw('status, COUNT(*) AS total, SUM(amount_cents) AS amount')
+                ->groupBy('status')->get()->keyBy('status');
+
+            return [
+                'counts' => $stats->pluck('total', 'status')->all(),
+                'paidCents' => (string) ($stats->get('paid')->amount ?? '0'),
+            ];
+        });
 
         return response()->json([
             'items' => $page->items(), 'page' => $page->currentPage(), 'lastPage' => $page->lastPage(), 'total' => $page->total(),
-            'counts' => $stats->pluck('total', 'status'),
-            'paidCents' => (string) ($stats->get('paid')->amount ?? '0'),
+            ...$summary,
         ]);
     }
 

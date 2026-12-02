@@ -58,7 +58,7 @@ As rotas abaixo usam a sessão Laravel por cookie. Envie `X-CSRF-TOKEN` em opera
 | Método e caminho | Corpo | Resposta |
 | --- | --- | --- |
 | `GET /api/operations/session` | — | HTTP 200 com `user` e `csrfToken`. `user` é `null` para visitantes. |
-| `POST /api/operations/login` | `{"username":"operador","password":"<senha>"}` | HTTP 200 com `user.username` e novo token CSRF. HTTP 422 para credenciais ou campos inválidos e 429 após o limite de tentativas. |
+| `POST /api/operations/login` | `{"username":"operador","password":"<senha>"}` | HTTP 200 com `user.username` e novo token CSRF. HTTP 422 para credenciais ou campos inválidos e 429 após o limite de tentativas. Se o Redis estiver indisponível, retorna 503. |
 | `POST /api/operations/logout` | `{}` | HTTP 200 com `user` igual a `null` e novo token CSRF. Invalida a sessão anterior. |
 
 Rotas protegidas retornam HTTP 401 sem sessão quando a requisição pede JSON. Um POST com token CSRF ausente ou inválido retorna HTTP 419.
@@ -70,7 +70,7 @@ Rotas protegidas retornam HTTP 401 sem sessão quando a requisição pede JSON. 
 | `GET /api/operations/stores` | — | HTTP 200 com `items` ordenados por nome. Cada item tem `id`, `name` e `created_at`. |
 | `POST /api/operations/stores` | `{"name":"Loja Norte"}` | HTTP 201 com `id` e `name`, 409 se o nome já existir ou 422 para nome inválido. |
 
-O identificador da loja é retornado como string. Use esse valor em `store_id` ao criar um pedido pelo painel.
+O identificador da loja é retornado como string. Use esse valor em `store_id` ao criar um pedido pelo painel. A lista fica em cache por até 60 segundos e é invalidada quando uma nova loja é cadastrada.
 
 ### Operações de pedidos
 
@@ -86,7 +86,7 @@ As ações **Criar pedido** e **Alterar status** enviam `Idempotency-Key` com um
 
 O vínculo é definido na criação. Tentar enviar `store_id` ou `store` na alteração de status retorna HTTP 422. Na ingestão pelo webhook ou importador, `payload.store` identifica a loja por nome e pode cadastrar uma nova loja automaticamente.
 
-Os estados dos pedidos aceitos no filtro são `created`, `ready_to_ship`, `shipped`, `delivered` e `cancelled`. As listas retornam 12 itens por página. `total` respeita os filtros. `counts` agrega todos os registros por estado.
+Os estados dos pedidos aceitos no filtro são `created`, `ready_to_ship`, `shipped`, `delivered` e `cancelled`. As listas retornam 12 itens por página. `total` respeita os filtros. `counts` agrega todos os registros por estado e fica em cache por até 10 segundos.
 
 ### Operações de pagamentos pelo painel
 
@@ -136,7 +136,7 @@ curl -fsS -b "$tmp_cookies" -H 'Accept: application/json' \
 | `GET /internal/operations/payments/{orderId}` | ID do pedido | HTTP 200 com `payment`, até 50 tentativas em `attempts` e até 25 reconciliações em `reconciliations`. HTTP 404 se não existir. |
 | `POST /internal/operations/payments/{orderId}/reconcile` | `{"actor":"operador","retry":false}` | HTTP 200 com `result` para os desfechos da consulta. HTTP 404 se o pagamento não existir ou 422 para entrada inválida ou retry incompatível com a configuração. |
 
-Os estados de pagamento aceitos no filtro são `pending`, `processing`, `retry_scheduled`, `paid`, `unknown` e `failed_permanent`. Cada página tem 12 itens. `counts` agrega todos os estados e `paidCents` soma apenas pagamentos confirmados, independentemente dos filtros. Ambos os serviços retornam HTTP 422 para parâmetros de filtro inválidos.
+Os estados de pagamento aceitos no filtro são `pending`, `processing`, `retry_scheduled`, `paid`, `unknown` e `failed_permanent`. Cada página tem 12 itens. `counts` agrega todos os estados e `paidCents` soma apenas pagamentos confirmados, independentemente dos filtros. Esses totais ficam em cache por até 10 segundos. Ambos os serviços retornam HTTP 422 para parâmetros de filtro inválidos.
 
 `retry: false` consulta a situação do pagamento. Com `retry: true`, uma única tentativa adicional pode ser agendada se o provedor confirmar a ausência do pagamento e oferecer idempotência. A reconciliação operacional é usada em pagamentos `unknown` ou `failed_permanent`. Um pagamento já confirmado retorna `paid`. Confira o desfecho em `result`, pois HTTP 200 também pode trazer `not_found`, `lookup_unavailable`, `lookup_unconfirmed` ou `state_changed`.
 

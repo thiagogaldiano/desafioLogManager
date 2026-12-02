@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http\Operations;
 
+use App\Infrastructure\Operations\OperationsCache;
 use App\Infrastructure\Persistence\StoreCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,15 +12,15 @@ use stdClass;
 
 final readonly class StoreOperations
 {
-    public function __construct(private StoreCatalog $stores) {}
+    public function __construct(private StoreCatalog $stores, private OperationsCache $cache) {}
 
     public function index(): JsonResponse
     {
-        $items = $this->stores->list()->map(static fn (stdClass $store): array => [
+        $items = $this->cache->stores(fn (): array => $this->stores->list()->map(static fn (stdClass $store): array => [
             'id' => (string) $store->id,
             'name' => $store->name,
             'created_at' => $store->created_at,
-        ]);
+        ])->all());
 
         return response()->json(['items' => $items]);
     }

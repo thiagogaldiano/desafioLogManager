@@ -24,12 +24,13 @@ jobs:
         env:
           COMPOSE_PROJECT_NAME: delivery-acceptance
         run: ./scripts/acceptance.sh
-      - name: MySQL and RabbitMQ integration tests
+      - name: MySQL, Redis and RabbitMQ integration tests
         env:
           COMPOSE_PROJECT_NAME: delivery-integration
           FAKE_GATEWAY_MODE: lose_first
         run: |
-          docker compose up -d --wait --wait-timeout 120 mysql rabbitmq gateway
+          export APP_KEY="$(docker compose run --rm --no-deps order php artisan key:generate --show)"
+          docker compose up -d --wait --wait-timeout 120 mysql redis rabbitmq gateway
           docker compose run --rm --no-deps order php artisan migrate --force
           docker compose run --rm --no-deps payment php artisan migrate --force
           docker compose run --rm --no-deps -e RUN_INTEGRATION=1 order php artisan test

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Presentation\Http\Operations;
 
 use App\Domain\Order\Enums\OrderStatus;
+use App\Infrastructure\Operations\OperationsCache;
 use App\Presentation\Input\ExactJson;
 use App\Presentation\Input\ProcessBatch;
 use Illuminate\Database\Connection;
@@ -17,7 +18,7 @@ use stdClass;
 
 final readonly class OrderOperations
 {
-    public function __construct(private Connection $db) {}
+    public function __construct(private Connection $db, private OperationsCache $cache) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -45,7 +46,8 @@ final readonly class OrderOperations
 
         return response()->json([
             'items' => $page->items(), 'page' => $page->currentPage(), 'lastPage' => $page->lastPage(), 'total' => $page->total(),
-            'counts' => $this->db->table('orders')->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status'),
+            'counts' => $this->cache->remember('ops:orders:counts', 10, fn (): array => $this->db->table('orders')
+                ->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status')->all()),
         ]);
     }
 

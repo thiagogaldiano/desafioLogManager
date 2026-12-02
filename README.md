@@ -1,11 +1,13 @@
 # Processador de entregas e pagamentos
 
-Desafio técnico com dois serviços Laravel 11 em PHP 8.3, um painel Vue 3, MySQL/InnoDB e RabbitMQ. O Order Service registra e ordena as transições dos pedidos. O Payment Service cria uma obrigação por pedido entregue e registra cada tentativa de pagamento. A comissão em BRL é de 10%, arredondada ao centavo mais próximo.
+Desafio técnico com dois serviços Laravel 11 em PHP 8.3, um painel Vue 3, MySQL/InnoDB, RabbitMQ e Redis. O Order Service registra e ordena as transições dos pedidos. O Payment Service cria uma obrigação por pedido entregue e registra cada tentativa de pagamento. A comissão em BRL é de 10%, arredondada ao centavo mais próximo.
 
 ```mermaid
 flowchart LR
     Painel[Painel Vue] --> Sessao[Login e API Laravel]
     Sessao --> Orders
+    Sessao --> Redis[(Redis)]
+    API --> Redis
     Sessao --> API[API interna do Payment Service]
     API --> DB2
     Marketplace --> Webhook
@@ -96,6 +98,18 @@ Na aba **Pagamentos**, consulte o valor, as tentativas e a referência do proved
 
 O simulador começa em `fail_first`. Aguarde o scheduler e use **Atualizar** para conferir os dois pagamentos da fixture. `docker compose --profile demo down` encerra os serviços e preserva os volumes.
 
+### Cache do painel e limite de login
+
+O Docker Compose inicia o Redis na rede interna. Para atualizar uma instalação existente, reconstrua as imagens com `docker compose build order payment` e execute novamente `docker compose --profile demo up -d`.
+
+| Uso | Comportamento |
+| --- | --- |
+| Catálogo de lojas | Cache de 60 segundos para a tela de lojas e o seletor na criação de pedidos. Um novo cadastro, inclusive via webhook ou importação, invalida o catálogo após o commit no MySQL. |
+| Totais globais do painel | Cache de 10 segundos para contagens por status e total de pagamentos confirmados. Listas paginadas, detalhes e históricos consultam o MySQL a cada requisição. |
+| Login de operadores | Todos os processos da API compartilham os contadores. Cinco falhas por usuário e IP bloqueiam novas tentativas por até um minuto. A rota também limita a 30 requisições por minuto por IP para visitantes. |
+
+Com o Redis indisponível, as consultas do painel recorrem ao MySQL e novas tentativas de login recebem HTTP 503. Reiniciar o Redis local limpa seu cache e seus contadores. MySQL continua sendo a fonte de verdade dos pedidos, pagamentos e chaves de idempotência.
+
 ## Telas do painel
 
 Capturas feitas no Chromium com o painel em execução no Docker Compose. As telas usam dados de demonstração.
@@ -142,7 +156,7 @@ Capturas feitas no Chromium com o painel em execução no Docker Compose. As tel
 
 ## Validação do cenário
 
-O teste ponta a ponta processou os 10 eventos de [`fixtures/events.json`](fixtures/events.json) em um ambiente limpo com Docker Compose, MySQL e RabbitMQ.
+O teste ponta a ponta processou os 10 eventos de [`fixtures/events.json`](fixtures/events.json) em um ambiente limpo com Docker Compose, MySQL, RabbitMQ e Redis.
 
 | Pedido | Status final | Pagamento ao motorista |
 | --- | --- | --- |
@@ -150,7 +164,7 @@ O teste ponta a ponta processou os 10 eventos de [`fixtures/events.json`](fixtur
 | `PED-200` | `cancelled` | Nenhum |
 | `PED-300` | `delivered` | R$ 20,00, uma vez |
 
-O gateway simulado recusou a primeira tentativa de cada pagamento antes de efetivá-lo. O serviço agendou novas tentativas e a segunda tentativa de cada uma foi confirmada. Foram **quatro chamadas e dois efeitos financeiros**, somando **R$ 35,00**. Depois de recriar os contêineres e reimportar o lote com os mesmos volumes, os 10 eventos foram reconhecidos como duplicados. O gateway manteve o resultado `{"calls":4,"effects":2,"total_cents":3500}`.
+O gateway simulado recusou a primeira tentativa de cada pagamento antes de efetivá-lo. O serviço agendou novas tentativas e a segunda tentativa de cada uma foi confirmada. Foram **quatro chamadas e dois efeitos financeiros**, somando **R$ 35,00**. Depois de recriar MySQL, RabbitMQ, Redis e o gateway, preservando os volumes persistentes, o reenvio do lote registrou 10 duplicatas. A auditoria manteve os 20 recebimentos e o outbox registrou duas entregas publicadas. O gateway manteve o resultado `{"calls":4,"effects":2,"total_cents":3500}`.
 
 | Evento | Resultado observado |
 | --- | --- |
@@ -206,7 +220,8 @@ COMPOSE_PROJECT_NAME=delivery-acceptance ./scripts/acceptance.sh
 # Use outro projeto com filas e bancos dedicados aos testes reais.
 export COMPOSE_PROJECT_NAME=delivery-integration
 export FAKE_GATEWAY_MODE=lose_first
-docker compose up -d --wait mysql rabbitmq gateway
+export APP_KEY="$(docker compose run --rm --no-deps order php artisan key:generate --show)"
+docker compose up -d --wait mysql redis rabbitmq gateway
 docker compose run --rm --no-deps order php artisan migrate --force
 docker compose run --rm --no-deps payment php artisan migrate --force
 docker compose run --rm --no-deps -e RUN_INTEGRATION=1 order php artisan test

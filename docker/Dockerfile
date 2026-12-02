@@ -8,7 +8,12 @@ RUN apt-get update \
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_CACHE_DIR=/tmp/composer/cache
 
-FROM base AS app
+FROM base AS app-runtime
+RUN pecl install redis-6.3.0 </dev/null \
+    && docker-php-ext-enable redis \
+    && rm -rf /tmp/pear
+
+FROM app-runtime AS app
 ARG SERVICE
 WORKDIR /app
 COPY services/${SERVICE}/composer.json services/${SERVICE}/composer.lock ./

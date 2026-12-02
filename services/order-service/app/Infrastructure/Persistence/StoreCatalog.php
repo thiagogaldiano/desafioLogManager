@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence;
 
+use App\Infrastructure\Operations\OperationsCache;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
@@ -12,7 +13,7 @@ use stdClass;
 
 final readonly class StoreCatalog
 {
-    public function __construct(private Connection $db) {}
+    public function __construct(private Connection $db, private OperationsCache $cache) {}
 
     /** @return Collection<int, stdClass> */
     public function list(): Collection
@@ -28,7 +29,7 @@ final readonly class StoreCatalog
     public function register(string $name): ?int
     {
         try {
-            return $this->db->table('stores')->insertGetId([
+            $id = $this->db->table('stores')->insertGetId([
                 'name' => $name,
                 'created_at' => now()->utc()->format('Y-m-d H:i:s.u'),
             ]);
@@ -39,6 +40,14 @@ final readonly class StoreCatalog
 
             return null;
         }
+
+        if ($this->db->transactionLevel() > 0) {
+            $this->db->afterCommit($this->cache->invalidateStores(...));
+        } else {
+            $this->cache->invalidateStores();
+        }
+
+        return $id;
     }
 
     public function resolve(string $name): int

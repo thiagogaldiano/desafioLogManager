@@ -10,6 +10,9 @@ use App\Presentation\Console\ReportOrder;
 use App\Presentation\Http\Webhook;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -17,7 +20,13 @@ return Application::configure(basePath: dirname(__DIR__))
         Route::post('/api/webhooks/marketplace', Webhook::class);
     })
     ->withMiddleware()
-    ->withExceptions()
+    ->withExceptions(static function (Exceptions $exceptions): void {
+        $exceptions->render(static function (RedisException $exception, Request $request): ?JsonResponse {
+            return $request->is('api/operations/login')
+                ? response()->json(['message' => 'Não foi possível verificar as tentativas de acesso. Tente novamente.'], 503)
+                : null;
+        });
+    })
     ->withCommands([ConfigureOperator::class, ImportOrders::class, ReportOrder::class, RelayOutbox::class, OrderMetrics::class])
     ->withSchedule(static function (Schedule $schedule): void {
         $schedule->command('orders:metrics --log')->everyMinute()->sendOutputTo('/dev/stdout');

@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use RedisException;
 
 final class OperatorSession
 {
@@ -39,7 +40,14 @@ final class OperatorSession
             return response()->json(['message' => 'Usuário ou senha inválidos.'], 422);
         }
 
-        RateLimiter::clear($key);
+        try {
+            RateLimiter::clear($key);
+        } catch (RedisException $exception) {
+            Auth::logout();
+            $request->session()->invalidate();
+
+            throw $exception;
+        }
         $request->session()->regenerate();
 
         return $this->show($request);

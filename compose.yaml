@@ -4,6 +4,8 @@ x-common-env: &common-env
   APP_ENV: ${APP_ENV:-local}
   APP_KEY: ${APP_KEY:-}
   DB_HOST: mysql
+  REDIS_HOST: redis
+  OPERATIONS_CACHE_STORE: redis
   OPS_INTERNAL_TOKEN: ${OPS_INTERNAL_TOKEN:-}
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_USER: ${RABBITMQ_USER:-delivery}
@@ -18,6 +20,7 @@ x-order: &order
     args: {SERVICE: order-service}
   environment: &order-env
     <<: *common-env
+    CACHE_LIMITER: redis
     DB_DATABASE: order_service
     DB_USERNAME: order_service
     DB_PASSWORD: ${ORDER_DB_PASSWORD:-local-orders-password}
@@ -69,6 +72,14 @@ services:
       interval: 3s
       timeout: 3s
       retries: 35
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
   rabbitmq:
     image: rabbitmq:4.1
     environment:
@@ -103,6 +114,7 @@ services:
     depends_on:
       order-migrate: {condition: service_completed_successfully}
       payment-api: {condition: service_healthy}
+      redis: {condition: service_started}
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]
       interval: 5s
@@ -133,6 +145,7 @@ services:
     command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8080", "--no-reload"]
     depends_on:
       payment-migrate: {condition: service_completed_successfully}
+      redis: {condition: service_started}
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]
       interval: 5s
